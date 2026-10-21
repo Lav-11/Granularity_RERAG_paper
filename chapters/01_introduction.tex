@@ -1,0 +1,68 @@
+\chapter{Introduction} 
+
+\section{Motivation}
+ 
+The biomedical literature has experienced an unprecedented growth over the last decades. Large repositories such as PubMed continuously collect new scientific publications describing genes, diseases, drugs, and biological interactions. While this abundance of information has significantly accelerated biomedical research, it has also made manual knowledge extraction increasingly difficult.
+
+Among the most relevant forms of biomedical knowledge are Gene-Disease Associations (GDAs), which describe relationships between genes and pathological conditions. The identification of such associations plays an important role in disease understanding, diagnosis, personalized medicine, and drug discovery. However, locating and analyzing relevant evidence across millions of scientific articles is a challenging and time-consuming task.
+
+To address this problem, the field of Biomedical Relation Extraction (BioRE) has developed methods aimed at automatically identifying semantic relationships between biomedical entities from textual sources. In this context, the TBGA dataset \cite{marchesin2022tbga} \cite{marchesin2022tbga_dataset} was introduced as a large-scale benchmark for Gene-Disease Association extraction, providing a rich collection of annotated biomedical relations derived from scientific literature.
+
+Recent advances in Large Language Models (LLMs) have created new opportunities for exploiting biomedical knowledge. These models have demonstrated remarkable reasoning and language understanding capabilities, but they are often limited by the information acquired during training. Consequently, their internal knowledge may be incomplete, outdated, or insufficient when dealing with highly specialized biomedical questions.
+
+Retrieval-Augmented Generation (RAG) has emerged as a promising paradigm capable of overcoming these limitations by providing external knowledge at inference time. By grounding model predictions on retrieved information, RAG systems can improve factual accuracy and reduce hallucinations.
+
+While TBGA was originally designed as a benchmark for Biomedical Relation Extraction, the structured information contained in the dataset can also be exploited as an external knowledge source for Retrieval-Augmented Generation systems. In particular, each Gene–Disease Association can be represented both as a complete natural language sentence and as a structured triplet composed of a gene, a relation, and a disease.
+
+Recent studies have shown that retrieval granularity \cite{chen2024densex} plays a crucial role in downstream retrieval and question answering tasks. In particular, Dense X Retrieval demonstrated that fine-grained retrieval units, such as propositions, can outperform traditional sentence or passage-level retrieval strategies. These findings suggest that the representation of retrieved knowledge may influence the reasoning capabilities of retrieval-augmented language models.
+
+This observation motivates the central objective of this thesis: investigating whether different representations of biomedical knowledge produce different effects when used as contextual information for Large Language Models.
+
+
+\section{Research Question}
+
+Inspired by recent studies on retrieval granularity, this thesis investigates whether structured biomedical factoids can provide more effective contextual information than traditional sentence-level representations.
+
+More specifically, this thesis aims to answer the following research question:
+
+\begin{quote} \textit{How does the granularity of retrieved biomedical knowledge affect the performance of Retrieval-Augmented Generation systems in Gene–Disease Association tasks?} \end{quote}
+
+To answer this question, three different configurations are compared:
+
+\begin{itemize} 
+	
+	\item \textbf{No-Context}: the language model answers questions using only its internal parametric knowledge. 
+	\item \textbf{Sentence-RAG}: the language model receives retrieved biomedical sentences as contextual information. 
+	\item \textbf{Factoid-RAG}: the language model receives retrieved structured factoids represented as gene–relation–disease triples.
+	 
+\end{itemize}
+
+By comparing these three settings, it becomes possible to isolate the impact of knowledge granularity while keeping the underlying language model and prediction tasks unchanged.
+
+\section{Contributions} 
+
+The main contributions of this thesis are summarized as follows:
+
+\begin{itemize}
+	
+	\item The extension of the TBGA benchmark beyond traditional Biomedical Relation Extraction, transforming it into a knowledge source for Retrieval-Augmented Generation experiments.
+	\item The development of a sentence-level retrieval pipeline based on dense embeddings and vector similarity search.
+	\item The development of a factoid-level retrieval pipeline based on structured gene--relation--disease representations extracted from the same biomedical evidence.
+	\item The integration of both retrieval strategies into a Retrieval-Augmented Generation framework powered by Llama 3.
+	\item A systematic comparison between No-Context, Sentence-RAG, and Factoid-RAG configurations across multiple Gene--Disease Association prediction tasks.
+	\item The adoption of a synonym-aware Semantic Match Score (SMS) capable of evaluating biomedical predictions beyond exact string matching.
+	\item An empirical analysis of the impact of knowledge granularity on biomedical Retrieval-Augmented Generation systems.
+	
+\end{itemize}
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	

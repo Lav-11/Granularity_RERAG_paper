@@ -1,0 +1,75 @@
+
+\documentclass[12pt,a4paper,twoside,openright]{report}
+
+\usepackage[english]{babel}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+
+\usepackage{graphicx}
+\usepackage{setspace}
+\usepackage{geometry}
+
+\begin{document}
+	
+	% ========== FRONTESPIZIO UNIPD - DEI ==========
+	\newgeometry{top=1.5cm,bottom=1.5cm,inner=2cm,outer=2cm}
+	
+	\begin{titlepage}
+		\thispagestyle{empty}
+		
+		% Logo UniPD e DEI
+		\noindent
+		\begin{minipage}{0.48\textwidth}
+			\raggedright
+			\includegraphics[height=2.5cm]{material/ltunipd.pdf}
+		\end{minipage}
+		\hfill
+		\begin{minipage}{0.48\textwidth}
+			\raggedleft
+			\includegraphics[height=2.5cm]{material/dei.pdf}
+		\end{minipage}
+		
+		\vspace{1.5cm}
+		
+		\begin{center}
+			{\large\textsc{Università degli Studi di Padova}}\\[0.5cm]
+			{\large\textsc{Department of Information Engineering}}\\[1.5cm]
+			
+			{\large Master's Degree in Computer Engineering}\\[2cm]
+			
+			{\LARGE\bfseries Investigating Knowledge Granularity in Biomedical Retrieval-Augmented Generation}\\[2cm]
+		\end{center}
+		
+		\vspace{1cm}
+		
+		\noindent
+		\begin{minipage}[t]{0.48\textwidth} 
+			\textbf{Supervisor}\\[0.3cm] 
+			Prof. Gianmaria Silvello\\[0.5cm] 
+			
+			\textbf{Co-advisor}\\[0.3cm] 
+			Dott. Stefano Marchesin \end{minipage}
+		\hfill
+		\begin{minipage}[t]{0.48\textwidth}
+			\raggedleft
+			\textbf{Candidate}\\[0.3cm]
+			Luca Lavezzi\\
+			Student ID: 2154256
+		\end{minipage}
+		
+		\vfill
+		
+		\begin{center}
+			Academic Year 2026/2027
+		\end{center}
+		
+	\end{titlepage}
+	
+	\restoregeometry
+	
+	%========== TESI ========== 
+	\tableofcontents \clearpage \input{chapters/01_introduction} \input{chapters/02_background} \input{chapters/03_dataset} \input{chapters/04_methodology} \input{chapters/05_experimental_setup} \input{chapters/06_results} \input{chapters/07_discussion} \input{chapters/08_conclusions}
+	
+	\bibliographystyle{plain} \bibliography{bibliography/references}
+	
+\end{document}
