@@ -1,0 +1,38 @@
+\chapter{Conclusion and Future Work}
+
+This thesis investigated how the granularity of retrieved biomedical knowledge influences the performance of Retrieval-Augmented Generation systems in Gene--Disease Association tasks. Inspired by recent advances in fine-grained dense retrieval \cite{chen2024densexretrievalretrieval}, the work repurposed the large-scale TBGA benchmark \cite{marchesin2022tbga,marchesin2022tbga_dataset} to compare parametric language model inference against sentence-level and factoid-level retrieval architectures under a controlled experimental framework.
+
+\section{Summary of Contributions}
+
+To conduct a systematic empirical comparison across knowledge representations, this thesis delivered the following contributions:
+
+\begin{itemize}
+	\item \textbf{Multi-Granularity Biomedical Retrieval Repositories}: the training partition of TBGA was transformed into two distinct retrieval collections: a sentence-level repository preserving full biomedical sentences and negative co-occurrence records (\texttt{NA}), and a factoid-level repository encoding explicit positive associations as compact \texttt{<gene> <relation> <disease>} triples.
+	\item \textbf{Controlled RAG Evaluation Framework}: three inference configurations (No-Context, Sentence-RAG, and Factoid-RAG) were implemented around a shared dense retriever (\texttt{facebook/contriever} \cite{izacard2022unsuperviseddenseinformationretrieval} indexed with exact inner-product search in FAISS \cite{johnson2017billionscalesimilaritysearchgpus}), a hybrid HGNC/MeSH and LLM query-triple extractor \cite{hgnc,mesh}, and a fixed zero-shot generator (Llama~3~8B \cite{grattafiori2024llama3herdmodels}).
+	\item \textbf{Task-Aware Evaluation and Threshold Calibration}: systems were evaluated across three complementary prediction tasks (Relation-Centric, Object-Centric, and Subject-Centric) using canonical biomedical normalization combined with a validation-calibrated Jaro--Winkler fallback \cite{winkler1990stringcomparatormetrics} for disease predictions.
+	\item \textbf{Diagnostic Retrieval and Progressive Stability Analysis}: beyond aggregate accuracy, retrieved evidence was decomposed into eight component-matching patterns to measure gold-triple recall and wrong-target exposure, while final test evaluations were executed across nested subsets up to the complete filtered test split (\(N = 4{,}908\)).
+\end{itemize}
+
+\section{Answer to the Research Question}
+
+Returning to the research question formulated in Chapter~1 (\emph{How does the granularity of retrieved biomedical knowledge affect the performance of Retrieval-Augmented Generation systems in Gene--Disease Association tasks?}), the experimental results yield four main conclusions:
+
+\begin{enumerate}
+	\item \textbf{Structured factoids outperform full sentences overall}: across validation and all progressive test subsets, Factoid-RAG consistently achieves higher overall task-aware performance than Sentence-RAG (\(5.37\%\) versus \(3.83\%\) on the full positive test partition of \(4{,}908\) instances, corresponding to a \(40.2\%\) relative improvement). Compact factoids substantially improve entity alignment in dense vector space (\(85.9\%\)--\(94.4\%\) any-component match in entity-centric queries versus \(39.3\%\)--\(41.1\%\) for sentences) while eliminating lexical clutter and negative \texttt{NA} co-occurrences.
+	\item \textbf{Granularity benefits depend on the prediction target}: the relative advantage between factoids and sentences reverses across tasks. Factoid-RAG substantially outperforms Sentence-RAG in Relation-Centric classification (\(9.92\%\) versus \(2.61\%\)) and Object-Centric disease prediction (\(2.12\%\) versus \(0.84\%\)), whereas Sentence-RAG achieves nearly double the accuracy of Factoid-RAG in Subject-Centric gene prediction (\(8.05\%\) versus \(4.07\%\)), where bare factoids matching the disease and relation frequently expose the generator to competing distractor genes.
+	\item \textbf{Minimal retrieval depth limits context contamination}: both retrieval-augmented systems peak at \(k^* = 1\) and degrade as additional context units are supplied. Because complete gold triples are rarely recovered (\(\mathrm{Gold\ Recall@1} \leq 0.30\%\)), increasing \(k\) primarily introduces unrelated sentences or plausible wrong-target triples that distract the generator.
+	\item \textbf{Parametric inference remains stronger without precision retrieval}: No-Context achieves the highest overall score (\(9.28\%\) on \(N = 4{,}908\)) and leads on every individual task. In specialized biomedical domains, augmenting a zero-shot generator with unverified dense retrieval hits can degrade accuracy below parametric memory when retriever precision is insufficient to prevent entity-copying errors.
+\end{enumerate}
+
+\section{Future Work}
+
+The findings and limitations identified in this study suggest several promising directions for extending fine-grained biomedical Retrieval-Augmented Generation:
+
+\begin{itemize}
+	\item \textbf{Domain-Adapted Dense Retrievers and Rerankers}: replacing the general-purpose unsupervised Contriever checkpoint with biomedical encoders fine-tuned on scientific literature and knowledge graphs, paired with cross-encoder rerankers and L2-normalized cosine similarity, could substantially increase gold-triple recall and filter out wrong-target neighbors before generation.
+	\item \textbf{Hybrid Entity-Constrained Retrieval}: combining dense vector similarity with symbolic lexical filtering over HGNC gene identifiers and MeSH disease descriptors would ensure that retrieved candidates explicitly contain the known query entities, reducing completely unrelated retrievals.
+	\item \textbf{Relevance Gating and Abstention-Aware Generation}: introducing explicit confidence thresholds or fine-tuning the generator to ignore low-relevance retrieved context would allow the model to fall back safely on its parametric knowledge when external evidence is inconclusive.
+	\item \textbf{Evaluation on Negative Co-Occurrence Queries}: extending the evaluation benchmark to include negative (\texttt{NA}) gene--disease pairs would enable measuring how effectively sentence-level and factoid-level retrieval architectures detect the absence of a valid biomedical association.
+	\item \textbf{Ontology-Aware Semantic Evaluation}: extending Object-Centric evaluation beyond string-level Jaro--Winkler similarity by incorporating MeSH hierarchical distances or clinical concept embeddings would provide a more nuanced assessment of near-miss disease predictions.
+\end{itemize}
+

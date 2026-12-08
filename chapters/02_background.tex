@@ -1,0 +1,1061 @@
+\chapter{Background} 
+
+\section{Gene-Disease Associations} 
+
+Biomedical databases play an important role in modern biomedical research by providing structured access to genes, diseases, drugs, and biological interactions. Resources such as UniProt, DrugBank, OMIM, COSMIC, and DisGeNET support the organization and analysis of different forms of biomedical knowledge.
+
+At the same time, biomedical literature continues to grow at a rapid pace. Millions of scientific articles indexed in repositories such as PubMed \cite{pubmed} contain relevant information about diseases, genes, proteins, biomarkers, and therapeutic targets. The volume of available literature makes manual extraction and curation increasingly difficult, motivating the development of automated information extraction techniques \cite{marchesin2022tbga}.
+
+Among the different tasks addressed by Biomedical Information Extraction, the discovery of Gene-Disease Associations (GDAs) represents a relevant research problem. A Gene-Disease Association describes a semantic relationship between a gene and a pathological condition. Identifying such associations is important for understanding the genetic basis of diseases and supporting biomedical research \cite{marchesin2022tbga}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=\textwidth]{figures/20_most_frequent_genes.png} 
+	\caption{Most frequent genes, diseases and Gene-Disease Associations contained in the TBGA dataset. Adapted from Marchesin and Silvello \cite{marchesin2022tbga}.} 
+	\label{fig:tbga_distribution} 
+\end{figure}
+
+Figure~\ref{fig:tbga_distribution} presents the most frequent genes, diseases, and Gene-Disease Associations contained in the TBGA dataset. The distribution highlights the predominance of cancer-related entities, with genes such as TP53, EGFR, BRCA1, and CDKN2A appearing among the most frequent examples. Similarly, diseases related to neoplasms and carcinomas represent a substantial portion of the dataset. These statistics illustrate both the biomedical relevance and diversity of Gene-Disease Associations within the considered benchmark \cite{marchesin2022tbga}.
+
+
+\section{Biomedical Relation Extraction} 
+
+Biomedical Relation Extraction (BioRE) aims to automatically identify semantic relationships between biomedical entities appearing in textual documents. Given a sentence containing a gene and a disease mention, the objective is to determine whether a meaningful association exists between the two entities and, if so, to classify the type of relationship expressed \cite{marchesin2022tbga}.
+
+For example, consider the sentence: \textit{``Mutations in BRCA1 are associated with ovarian cancer.''}. This sentence can be transformed into the structured representation: \texttt{(BRCA1, associated\_with, ovarian cancer)}.
+
+The automatic extraction of biomedical relations enables the transformation of large collections of scientific literature into structured and machine-readable knowledge. Such information can subsequently be employed by downstream applications including knowledge base construction, biomedical search engines, clinical decision support systems, and question answering frameworks \cite{marchesin2022tbga}.
+
+Despite significant advances in Natural Language Processing, Biomedical Relation Extraction remains a challenging task. Scientific articles frequently contain highly specialized terminology, ambiguous abbreviations, and complex syntactic structures that make the identification of semantic relationships difficult. Furthermore, the effectiveness of machine learning approaches strongly depends on the availability of large annotated datasets, whose construction often requires substantial effort from domain experts \cite{marchesin2022tbga}.
+
+Traditional biomedical corpora were generally created through manual annotation procedures. While these resources provide high-quality labels, they are typically limited in size and domain coverage. As a consequence, models trained on these datasets often struggle to generalize across different biomedical scenarios and relation types \cite{marchesin2022tbga}.
+
+To alleviate these limitations, approaches based on distant supervision exploit existing biomedical knowledge bases to automatically generate labeled training examples from scientific literature, enabling the construction of substantially larger datasets. Although this strategy may introduce labeling noise, it provides a practical solution for constructing large-scale Biomedical Relation Extraction resources \cite{marchesin2022tbga}.
+
+These challenges motivated the development of increasingly large and realistic benchmarks for relation extraction. Among the available resources, the TBGA dataset represents one of the largest benchmarks specifically designed for Gene-Disease Association extraction, providing a large-scale collection of biomedical relations derived from scientific literature \cite{marchesin2022tbga}.
+
+
+
+\section{The TBGA Dataset} 
+
+\subsection{Overview} 
+
+The TBGA dataset was introduced by Marchesin and Silvello as a large-scale benchmark specifically designed for Gene-Disease Association extraction tasks. The dataset was constructed using information available in DisGeNET and contains biomedical relations derived from more than 700,000 scientific publications. TBGA comprises over 200,000 instances and more than 100,000 gene-disease pairs, making it one of the largest resources available for Biomedical Relation Extraction research \cite{marchesin2022tbga,marchesin2022tbga_dataset}.
+
+
+\subsection{Dataset Construction} 
+
+The construction process of TBGA consists of four main phases: data acquisition, data cleaning, distant supervision, and dataset generation. Positive Gene-Disease Associations were collected from DisGeNET, while negative examples were generated through distant supervision by selecting sentences containing co-occurring genes and diseases that were not associated according to the source knowledge base. 
+
+The resulting collection was finally organized into training, validation, and test partitions, producing a large-scale benchmark specifically designed for Biomedical Relation Extraction tasks \cite{marchesin2022tbga}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.85\textwidth]{figures/TBGA_creation_process.png} 
+	\caption{Overview of the TBGA creation process. Adapted from Marchesin and Silvello \cite{marchesin2022tbga}.} 
+	\label{fig:tbga_creation} 
+\end{figure}
+
+\subsection{Dataset Organization} 
+
+Each TBGA instance corresponds to a gene-disease pair occurring in a biomedical sentence and is associated with either a positive relation category or the NA label. Each record stores the textual evidence, the assigned relation category, and metadata describing the involved entities. 
+
+More specifically, each record contains the biomedical sentence used as textual evidence, the relation category, and metadata associated with both the gene and disease entities, including their identifiers, names, and positions within the sentence. When multiple Gene-Disease Associations occur in the same sentence, they are represented as separate instances \cite{marchesin2022tbga,marchesin2022tbga_dataset}.
+
+
+\subsection{Relation Types} 
+
+TBGA defines four relation categories: 
+
+\begin{itemize} 
+	\item \textbf{Therapeutic}: associations describing situations in which a gene is directly involved in therapeutic processes, treatment strategies, or therapeutic responses related to a specific disease.
+	
+	\item \textbf{Biomarker}: associations in which a gene can act as an indicator of the presence, progression, prognosis, or risk of a disease. Biomarker relations are particularly relevant in diagnostic and clinical decision-support scenarios.
+
+	\item \textbf{Genomic Alterations}: associations involving genetic variations, mutations, chromosomal rearrangements, or other genomic changes linked to a disease. These relations provide information about the genetic mechanisms underlying pathological conditions.
+	
+	\item \textbf{NA (Not Associated)}: negative examples where a gene and a disease co-occur in the same sentence but no meaningful association is expressed between them. 
+
+\end{itemize}
+
+The first three categories represent meaningful biomedical associations, whereas the NA class contains negative examples where no valid Gene-Disease Association is expressed. These relation types are derived from the DisGeNET association ontology and provide different levels of biological relevance \cite{marchesin2022tbga}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.85\textwidth]{figures/DisGeNET ontology.png} 
+	\caption{Portion of the DisGeNET association ontology adopted by TBGA. Adapted from Marchesin and Silvello \cite{marchesin2022tbga}.} \label{fig:disgenet_ontology} 
+\end{figure}
+
+
+
+
+\section{Machine Learning Foundations} 
+
+Machine Learning is a branch of Artificial Intelligence concerned with the development of algorithms capable of learning patterns directly from data and using such knowledge to make predictions on previously unseen instances \cite{Shalev-Shwartz_Ben-David_2014}. Instead of relying on explicitly programmed rules, machine learning systems improve their performance through exposure to examples, making them particularly suitable for domains characterized by large and continuously evolving datasets.
+
+Over the last decade, Machine Learning has become one of the main driving forces behind advances in Natural Language Processing. Tasks that were traditionally addressed through manually designed linguistic rules can now be formulated as learning problems, allowing models to automatically capture semantic, syntactic, and contextual information from text corpora.
+
+Modern retrieval systems and Large Language Models are both rooted in machine learning principles. Dense retrieval methods rely on learned vector representations to identify semantically relevant documents, while Large Language Models exploit representations learned from massive text collections to perform reasoning and language generation tasks. Consequently, understanding supervised learning and representation learning is essential for analyzing the Natural Language Processing techniques and retrieval systems discussed throughout this thesis.
+
+\subsection{Learning from Data} 
+
+The fundamental objective of Machine Learning is to construct predictive models capable of learning patterns from observed data. Rather than relying on explicitly programmed rules, learning algorithms infer useful knowledge from examples and exploit such knowledge to make predictions on previously unseen instances \cite{Shalev-Shwartz_Ben-David_2014}.
+
+More generally, learning can be viewed as the process of transforming experience into knowledge that improves performance on a given task. In a machine learning setting, experience is represented by data, while the acquired knowledge is encoded within a computational model capable of making predictions or supporting decision-making processes. The fundamental assumption is that patterns observed in previously encountered examples can be leveraged to make reliable inferences about future observations generated by the same underlying process.
+
+Within the statistical learning framework, a learning task can be described through three fundamental components: an input space, an output space, and a collection of training examples.
+
+Let $X$ denote the input space, namely the set of all possible instances that may be observed. Let $Y$ denote the output space containing the possible labels or target values associated with those instances. A training dataset is represented as a collection of labeled examples
+
+\[ S=\{(x_1,y_1),(x_2,y_2),\ldots,(x_m,y_m)\}, \]
+
+where each instance $x_i \in X$ is associated with a corresponding label $y_i \in Y$ \cite{Shalev-Shwartz_Ben-David_2014}.
+
+Each pair $(x_i,y_i)$ represents an observation of a phenomenon of interest. The input component $x_i$ corresponds to a description of the observed instance through a set of measurable characteristics, commonly referred to as features, while $y_i$ represents the target information associated with that instance. Depending on the learning problem, the nature of both inputs and outputs may vary considerably.
+
+For example, in an image classification task, the input may consist of pixel values describing an image, while the output corresponds to the category associated with the image. In a medical prediction problem, the input may contain clinical measurements and patient information, whereas the output may represent the presence or absence of a disease. Similarly, in Natural Language Processing tasks, the input may correspond to textual data and the output may describe linguistic, semantic, or contextual properties extracted from the text.
+
+The collection of training examples provides the empirical evidence from which the learning algorithm extracts knowledge. During training, the algorithm analyzes the relationships between inputs and outputs and attempts to identify regularities that can explain the observed data. The underlying assumption is that the examples contained in the training set are representative of a broader data-generating process and therefore contain information that can be generalized beyond the observed samples.
+
+The goal of a learning algorithm is therefore to infer a predictive function
+
+\[ h:X \rightarrow Y \]
+
+that approximates the unknown relationship between inputs and outputs. This predictive function is commonly referred to as a \textit{hypothesis}, \textit{classifier}, \textit{predictor}, or simply \textit{model}. Once learned from the training data, the hypothesis can be applied to new instances to generate predictions.
+
+From a conceptual perspective, learning can be interpreted as a search process over a space of possible hypotheses. Different machine learning algorithms employ different strategies to identify the hypothesis that best explains the available data. The quality of the learned hypothesis is then assessed according to its ability to correctly produce outputs for previously unseen examples.
+
+Although training data provide only a finite collection of observations, the ultimate objective of Machine Learning extends beyond the examples contained in the dataset itself. A successful model should not merely memorize the training instances but should instead capture more general patterns that remain valid when new data are encountered. This ability to transfer acquired knowledge from observed examples to unseen instances represents one of the defining characteristics of machine learning systems and serves as the foundation for predictive modeling.
+
+In Natural Language Processing, input instances may correspond to words, sentences, documents, or other linguistic representations. Depending on the task, the output can represent categories, semantic labels, named entities, relations between concepts, or numerical predictions. Consequently, the statistical learning framework provides the theoretical foundation for many language technologies, including Biomedical Relation Extraction, document retrieval systems, and Large Language Models, which constitute the core technologies investigated throughout this thesis.
+
+\subsection{Supervised Learning} 
+
+Supervised learning is one of the most widely adopted paradigms in Machine Learning and represents the dominant approach for many predictive tasks. In this setting, the learning algorithm is provided with a collection of training examples for which both the input and the desired output are known. The objective is to exploit these observations to learn a predictive model capable of assigning appropriate outputs to previously unseen instances \cite{Shalev-Shwartz_Ben-David_2014}.
+
+The term \textit{supervised} refers to the presence of additional information during the learning process. Each instance is associated with a target label that acts as a form of supervision, guiding the model toward the desired behavior. From a conceptual perspective, the training set provides examples of the correct input-output relationship that the learner must approximate.
+
+Formally, given a training dataset 
+
+\[ S=\{(x_1,y_1),(x_2,y_2),\ldots,(x_m,y_m)\}, \]
+
+the learning algorithm seeks to infer a predictive function 
+
+\[ h:X\rightarrow Y, \]
+
+capable of approximating the unknown relationship between elements of the input space $X$ and the corresponding outputs in the target space $Y$. During training, the algorithm analyzes the labeled examples contained in $S$ and identifies regularities that can be exploited to generate predictions for future observations.
+
+A key characteristic of supervised learning is that the learner has access to information during training that will not be available when the model is deployed. For instance, a sentiment analysis system is trained using documents whose sentiment labels are already known, while at inference time it must predict the sentiment of previously unseen texts. Similarly, a Biomedical Relation Extraction model is trained using sentences annotated with relation labels and subsequently used to identify and classify relations in previously unseen biomedical documents.
+
+Depending on the nature of the target variable, supervised learning tasks are generally divided into two main categories:
+
+\begin{itemize} 
+	\item \textbf{Classification}, where the objective is to assign an instance to one of a finite set of predefined classes.
+	\item \textbf{Regression}, where the objective is to predict a continuous numerical value. 
+\end{itemize}
+
+The distinction between classification and regression is illustrated in Figure~\ref{fig:supervised_tasks}. While classification aims to assign observations to discrete categories by learning decision boundaries, regression seeks to model the relationship between variables through a continuous predictive function.
+
+\begin{figure}[H] 
+	\centering 
+	\begin{subfigure}{0.47\textwidth} 
+		\centering 
+		\includegraphics[width=\textwidth]{figures/Classification} 
+		\caption{Classification} 
+	\end{subfigure} 
+	\hfill 
+	\begin{subfigure}{0.47\textwidth} 
+		\centering 
+		\includegraphics[width=\textwidth]{figures/Regression} 
+		\caption{Regression} 
+	\end{subfigure} 
+	\caption{Comparison between classification and regression tasks.} 
+	\label{fig:supervised_tasks} 
+\end{figure}
+
+\paragraph{Classification} 
+
+Classification represents one of the most common supervised learning tasks. In a classification problem, the objective is to assign an input instance to one of a finite number of predefined categories. The output space therefore consists of discrete labels, and the learning algorithm must identify decision boundaries capable of separating instances belonging to different classes. 
+
+Formally, given an input instance $x \in X$, the classifier predicts a label $y \in Y$, where $Y$ is a finite set of possible categories. Depending on the number of labels involved, classification tasks can be divided into binary classification and multiclass classification problems. 
+
+Binary classification considers only two possible outcomes. Typical examples include spam detection (spam versus legitimate message), disease diagnosis (presence versus absence of a disease), and fraud detection (fraudulent versus legitimate transaction). Multiclass classification extends this setting by allowing more than two categories, such as document classification, topic identification, or object recognition. 
+
+In Natural Language Processing, classification methods support numerous applications, including sentiment analysis, document categorization, intent recognition, token-level classification for Named Entity Recognition, and relation classification.
+
+\paragraph{Regression} 
+
+Regression addresses learning problems in which the target variable assumes continuous numerical values rather than discrete categories. Instead of predicting a class label, the model estimates a quantity whose value belongs to a continuous range. 
+
+Given an input instance $x \in X$, the objective is to learn a function capable of predicting a numerical output $y \in \mathbb{R}$. The quality of a regression model depends on how closely the predicted values match the observed targets. 
+
+Regression is widely employed in forecasting and estimation tasks. Common examples include temperature prediction, stock market forecasting, house price estimation, energy consumption analysis, and the prediction of biomedical measurements. In these scenarios, the objective is not to determine which category an observation belongs to, but rather to estimate a numerical value as accurately as possible. 
+
+Unlike classification problems, where predictions are judged according to whether the assigned category is correct, regression models are evaluated based on the magnitude of the prediction error. Consequently, performance is typically measured through continuous error metrics such as Mean Squared Error (MSE) or Mean Absolute Error (MAE).
+
+Many Natural Language Processing tasks, including Named Entity Recognition, sentiment analysis, text classification, question answering, and relation extraction, can be addressed through supervised learning using annotated examples that demonstrate the desired input-output behavior.
+
+For example, given the sentence 
+
+\begin{quote} 
+	``Mutations in BRCA1 are associated with ovarian cancer.'' 
+\end{quote}
+
+a supervised model may receive the entity pair \textit{(BRCA1, ovarian cancer)} together with the corresponding relation label during training. By observing a large number of similarly annotated examples, the model learns to recognize linguistic, semantic, and contextual patterns that characterize specific biomedical relationships. 
+
+Consequently, when presented with previously unseen biomedical documents, the model can infer whether a relation exists between two entities and determine the most appropriate relation category. Such predictive mechanisms form the basis of modern Biomedical Relation Extraction systems and constitute an essential component of the methodologies discussed throughout this thesis.
+
+\subsection{Unsupervised Learning} 
+
+Unlike supervised learning, unsupervised learning operates on data that are not associated with explicit target labels. The learning algorithm receives a collection of observations and must autonomously identify structures, patterns, or regularities present within the data \cite{Shalev-Shwartz_Ben-David_2014}.
+
+Formally, the training data consist only of input instances
+
+\[ 
+S=\{x_1,x_2,\ldots,x_m\}, 
+\]
+
+where each observation belongs to the input space $X$. Since no output labels are provided, the objective is not to learn a direct mapping between inputs and outputs, but rather to discover meaningful relationships that characterize the dataset.
+
+The absence of labeled examples makes unsupervised learning fundamentally different from supervised learning. Instead of predicting predefined categories or numerical values, the learner seeks to uncover hidden structures that may reveal similarities, correlations, or latent patterns within the data. Consequently, the discovered knowledge often serves an exploratory purpose and can provide valuable insights into the organization of complex datasets.
+
+Among the most common unsupervised learning tasks is \textit{clustering}, where the objective is to group similar instances together while maximizing the separation between different groups. Figure~\ref{fig:clustering_example} illustrates a simple clustering scenario in which observations are automatically partitioned into distinct clusters according to their similarity.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=1\textwidth]{figures/Clustering} 
+	\caption{Example of a clustering task in unsupervised learning. Similar observations are grouped into clusters according to their intrinsic characteristics.} 
+	\label{fig:clustering_example} 
+\end{figure}
+
+Another important family of unsupervised methods focuses on representation learning and dimensionality reduction. In these settings, the objective is to transform high-dimensional data into more compact and informative representations while preserving the most relevant information. Such representations often facilitate downstream tasks including classification, retrieval, and data visualization.
+
+Within Natural Language Processing, unsupervised learning has played a fundamental role in the development of modern language technologies. Large collections of unlabeled text can be exploited to learn statistical regularities of language without requiring manual annotation. Word embeddings, sentence embeddings, and many contemporary language models are based on learning objectives that leverage vast amounts of unlabeled textual data.
+
+Although relation extraction is typically formulated as a supervised task, many of the representations employed by modern retrieval systems and Large Language Models originate from unsupervised or self-supervised learning procedures. Consequently, unsupervised learning provides an essential foundation for the representation learning techniques discussed throughout the remainder of this thesis.
+
+\subsection{Training and Generalization} 
+
+Once a learning problem has been defined and an appropriate learning paradigm has been selected, the model must be trained using the available data. During the training phase, the learning algorithm analyzes the examples contained in the training dataset and adjusts its internal parameters in order to capture the relationships that exist between inputs and outputs \cite{Shalev-Shwartz_Ben-David_2014}.
+
+The learning process can be interpreted as an optimization task. Given a set of training examples, the algorithm searches for a hypothesis that best explains the observed data according to a predefined objective. The resulting model is then used to make predictions on new instances that were not available during training.
+
+However, achieving high predictive performance on the training set alone is not sufficient. A learning system that simply memorizes the examples it has observed may perform extremely well on the training data while failing when confronted with new observations. Consequently, the primary objective of Machine Learning is not memorization, but rather the ability to extract general patterns that remain valid beyond the examples used for training \cite{Shalev-Shwartz_Ben-David_2014}.
+
+This ability is referred to as \textit{generalization}. A model generalizes successfully when the knowledge acquired during training can be transferred to previously unseen instances, allowing accurate predictions on future data generated by the same underlying process. Generalization therefore represents one of the defining characteristics of machine learning systems and constitutes the fundamental criterion used to evaluate their practical utility.
+
+\paragraph{Empirical Risk and True Risk}
+
+The performance of a predictive model can be evaluated from different perspectives. A natural first measure consists of assessing how accurately the model predicts the examples contained in the training dataset. This quantity is commonly referred to as the \textit{empirical risk}, or training error.
+
+Consider a training set 
+
+\[ 
+S=\{(x_1,y_1),(x_2,y_2),\ldots,(x_m,y_m)\}, 
+\] 
+where each pair \((x_i,y_i)\) represents a labeled observation. In particular, \(x_i\) denotes the \(i\)-th input instance contained in the training set, while \(y_i\) represents the corresponding target label.
+
+Given a predictive function
+
+\[ 
+h:X \rightarrow Y, 
+\]
+
+the model receives an input \(x_i\) and produces a prediction \(h(x_i)\). This prediction is subsequently compared with the corresponding ground-truth label \(y_i\) in order to determine whether the model has produced a correct output.
+
+To quantify prediction quality, Machine Learning introduces a \textit{loss function}, commonly denoted by \(\ell\). A loss function measures the discrepancy between the prediction generated by the model and the actual target value. In general, accurate predictions correspond to smaller loss values, whereas inaccurate predictions produce larger penalties.
+
+Using the loss function, the empirical risk of a hypothesis \(h\) over the training set \(S\) can be defined as
+
+\[ 
+L_S(h)=\frac{1}{m}\sum_{i=1}^{m}\ell(h(x_i),y_i), 
+\]
+
+where \(m\) denotes the number of examples contained in the training dataset. The empirical risk is therefore obtained by averaging the prediction errors over all training examples.
+
+From an intuitive perspective, the empirical risk measures how well the model explains the data that were available during training. A lower empirical risk indicates that the hypothesis is capable of reproducing the observed input-output relationships with greater accuracy.
+
+Since the training dataset is the only information directly accessible to the learner, minimizing the empirical risk represents a natural strategy for constructing predictive models. This principle is commonly referred to as \textit{Empirical Risk Minimization} (ERM) \cite{Shalev-Shwartz_Ben-David_2014}.
+
+However, the empirical risk alone does not provide a complete picture of model performance. The ultimate objective of Machine Learning is not to accurately predict examples that have already been observed, but rather to perform well on future observations generated by the same underlying process. For this reason, the quantity of primary interest is the \textit{true risk}, also known as the \textit{generalization error}, defined as
+
+\[ 
+L_D(h)=\mathbb{E}_{(x,y)\sim D} \left[\ell(h(x),y)\right], 
+\]
+
+where \(D\) denotes the unknown data-generating distribution and \(\mathbb{E}\) represents the expectation operator \cite{Shalev-Shwartz_Ben-David_2014}.
+
+More specifically, the true risk measures the average prediction error that the model would incur if it were evaluated over all possible observations generated by the underlying distribution \(D\). The expectation operator computes the average of the losses associated with all possible input-output pairs that may be observed in the real world.
+
+Unlike the empirical risk, which is calculated on a finite training sample, the true risk cannot be measured directly because the entire data-generating distribution is generally unknown. Consequently, model performance must be estimated using finite samples drawn from the underlying distribution. In practice, separate validation and test sets are commonly employed to support model selection and to assess performance on data not used during training.
+
+The difference between the true risk and the empirical risk is commonly referred to as the \textit{generalization gap}. Its magnitude can be expressed as 
+
+\[ 
+\left|L_D(h)-L_S(h)\right|. 
+\] 
+
+A small generalization gap indicates that the model exhibits similar predictive performance on observed and unseen data, whereas a large gap suggests that the performance measured on the training sample does not accurately reflect performance on the underlying data distribution.
+
+\paragraph{Overfitting and Underfitting}
+
+The concept of generalization is closely related to two fundamental phenomena in Machine Learning: overfitting and underfitting. These situations arise when the complexity of the learned model is not appropriately aligned with the complexity of the underlying learning task \cite{Shalev-Shwartz_Ben-David_2014}.
+
+Overfitting occurs when a model adapts excessively to the training data. Instead of learning the general patterns responsible for generating the observations, the learner captures noise, accidental correlations, and dataset-specific characteristics. As a consequence, the model achieves very low empirical risk while performing poorly on previously unseen examples.
+
+Conversely, underfitting occurs when the model is too simple to adequately represent the relationships present in the data. In this case, the learned hypothesis is unable to explain even the training examples, resulting in poor predictive performance both during training and evaluation.
+
+From a practical perspective, a successful learning system must balance these two extremes. The learner should be expressive enough to capture meaningful patterns while avoiding excessive adaptation to the training set.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.9\textwidth]{figures/bias_complexity_tradeoff} 
+	\caption{Examples of polynomial models with different levels of complexity. A model with insufficient complexity may underfit the data, whereas an excessively complex model may overfit the training observations. Adapted from \cite{Shalev-Shwartz_Ben-David_2014}.} \label{fig:bias_complexity_tradeoff} 
+\end{figure}
+
+\paragraph{Model Complexity and Generalization}
+
+The relationship between underfitting and overfitting can be analyzed in terms of model complexity. Increasing model complexity generally improves the ability of the learner to fit the training data, reducing approximation errors. However, highly complex models are more susceptible to overfitting and may fail to generalize effectively to unseen observations \cite{Shalev-Shwartz_Ben-David_2014}.
+
+Conversely, reducing model complexity often improves robustness and generalization capabilities, but may prevent the learner from capturing important structures contained within the data. As a result, excessively simple models tend to suffer from underfitting.
+
+Figure~\ref{fig:bias_complexity_tradeoff} illustrates this tradeoff. The model of degree 2 fails to capture the underlying trend of the observations and therefore underfits the data. The model of degree 10 adapts excessively to the training examples and exhibits clear overfitting behavior. In contrast, the degree 3 model achieves a more appropriate balance between flexibility and generalization.
+
+The design of effective machine learning systems therefore requires selecting models and representations capable of balancing predictive power and generalization performance. This principle constitutes one of the central challenges of Machine Learning and motivates many of the representation learning techniques discussed in the remainder of this thesis.
+
+\subsection{Representation Learning}
+
+Machine Learning algorithms do not operate directly on real-world objects, but rather on numerical representations of those objects. Consequently, before a learning algorithm can be applied, each instance must be transformed into a set of measurable characteristics, commonly referred to as features. The process of selecting or constructing suitable representations is therefore a fundamental component of the learning pipeline and can significantly influence the success of the resulting model \cite{Shalev-Shwartz_Ben-David_2014}.
+
+More formally, given an original instance space \(X\), a representation can be viewed as a mapping
+
+\[ 
+\phi : X \rightarrow \mathbb{R}^{d}, 
+\]
+
+which transforms each instance into a \(d\)-dimensional feature vector. Learning algorithms subsequently operate on the transformed representation rather than on the original object itself.
+
+The choice of representation constitutes an additional source of prior knowledge about the learning task. Indeed, even when the hypothesis class remains unchanged, different representations may expose different structures within the data and lead to substantially different predictive performance. A suitable representation can simplify the learning process, reduce the required number of training examples, improve generalization capabilities, and facilitate computational efficiency. Conversely, an inadequate representation may make learning significantly more difficult regardless of the sophistication of the underlying algorithm \cite{Shalev-Shwartz_Ben-David_2014}.
+
+Several strategies can be adopted to obtain effective data representations. A first approach consists of \textit{feature selection}, where only a subset of the available features is retained. The objective is to reduce redundancy and focus the learning process on the most informative attributes. Feature selection can improve interpretability, reduce computational costs, and mitigate overfitting by restricting the complexity of the learned model \cite{Shalev-Shwartz_Ben-David_2014}.
+
+A second approach is \textit{feature manipulation}, in which existing features are transformed through operations such as normalization, scaling, clipping, or other mathematical transformations. These modifications aim to improve the statistical properties of the data and facilitate the optimization process performed by the learning algorithm \cite{Shalev-Shwartz_Ben-David_2014}.
+
+Finally, \textit{feature learning} seeks to automatically construct informative representations directly from data. Instead of relying exclusively on manually designed features, the learning procedure attempts to discover new representations that better capture the underlying structure of the observations. This process can be interpreted as learning a transformation \(\phi\) that maps the original instances into a new feature space where subsequent learning tasks become easier to solve \cite{Shalev-Shwartz_Ben-David_2014}.
+
+The importance of representation learning is particularly evident in high-dimensional domains such as Natural Language Processing, where raw textual data must be converted into numerical representations before it can be processed by machine learning algorithms. As discussed in the following sections, modern NLP systems rely heavily on learned representations that enable the efficient modeling of linguistic and semantic information.
+
+\section{Natural Language Processing} 
+
+Natural Language Processing (NLP) is a branch of Artificial Intelligence that focuses on the development of computational methods capable of processing, analyzing, and generating human language \cite{eisenstein2019introduction}.
+
+Unlike numerical data, natural language is inherently unstructured, ambiguous, and highly dependent on context. Human beings naturally exploit syntactic, semantic, and contextual information when interpreting language, whereas computational systems require explicit representations that transform linguistic information into forms suitable for mathematical processing.
+
+The increasing availability of digital textual data has made NLP one of the most active research areas in Artificial Intelligence. Applications range from search engines and machine translation systems to question answering, information extraction, sentiment analysis, and Large Language Models. In the biomedical domain, NLP technologies are particularly important because they enable the extraction of relevant knowledge from the rapidly growing scientific literature.
+
+Before machine learning algorithms can be applied to textual information, language must be converted into numerical representations. Consequently, one of the fundamental challenges of NLP consists in finding suitable text representation methods capable of preserving the linguistic and semantic information contained in documents.
+
+The following sections introduce the main approaches used to represent textual data, beginning with traditional representations and progressively moving toward modern embedding-based methods that constitute the foundation of current retrieval systems and Large Language Models.
+
+\subsection{Text Representation} 
+
+Before machine learning algorithms can be applied to textual data, language must be converted into a numerical representation. While humans naturally interpret words, sentences, and documents through linguistic knowledge and contextual understanding, computational models require a mathematical representation that can be processed algorithmically \cite{eisenstein2019introduction}.
+
+The problem of text representation therefore consists in encoding textual information into a form suitable for computation. Different representation methods emphasize different aspects of language and consequently provide different levels of linguistic and semantic information.
+
+Historically, some of the earliest Natural Language Processing systems relied on representations based on the occurrence and frequency of words within documents. These approaches transformed text into numerical feature vectors and enabled the application of statistical and machine learning techniques to language-related tasks \cite{eisenstein2019introduction}.
+
+\subsection{Bag-of-Words}
+
+One of the earliest and most influential approaches to text representation is the Bag-of-Words (BoW) model. In this representation, a document is described through the words that it contains and their frequencies, while information regarding word order, sentence structure, and grammatical relationships is discarded \cite{eisenstein2019introduction}.
+
+The Bag-of-Words representation assumes the existence of a vocabulary \(V\), containing all distinct terms considered by the model. Each document is then represented as a vector
+
+\[ 
+x=[x_1,x_2,\ldots,x_{|V|}]^T, 
+\]
+
+where \(x_j\) denotes the occurrence count of the \(j\)-th vocabulary term within the document and \(|V|\) represents the size of the vocabulary \cite{eisenstein2019introduction}.
+
+For example, consider a vocabulary containing the words \textit{gene}, \textit{disease}, \textit{mutation}, and \textit{association}. A document containing two occurrences of the word \textit{gene}, one occurrence of \textit{mutation}, and no occurrences of the remaining terms could be represented as
+
+\[ 
+x=[2,0,1,0]^T. 
+\]
+
+Therefore, the document is transformed into a numerical vector that can be processed by machine learning algorithms.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.85\textwidth]{figures/BOW_example} 
+	\caption{Transformation of a document into a Bag-of-Words representation and the corresponding feature vector \cite{eisenstein2019introduction}.} 
+	\label{fig:bow_example} 
+\end{figure}
+
+Figure~\ref{fig:bow_example} illustrates the Bag-of-Words representation process. The original textual document is transformed into a vector of word occurrence counts, where each component corresponds to a term in the vocabulary. The resulting representation can subsequently be used as input for machine learning algorithms and classification models \cite{eisenstein2019introduction}.
+
+Although the Bag-of-Words model ignores word order and grammatical structure, it often provides surprisingly effective representations for text classification tasks. Individual words may already carry substantial predictive information. For example, the presence of highly domain-specific terms can strongly influence the probability that a document belongs to a particular category \cite{eisenstein2019introduction}.
+
+From a machine learning perspective, the Bag-of-Words representation converts textual documents into feature vectors. Each component of the vector corresponds to a measurable characteristic of the document, allowing learning algorithms to process textual information in the same way as numerical observations.
+
+Despite its simplicity and effectiveness, the Bag-of-Words model suffers from several limitations. Since word order is completely discarded, semantically different sentences may produce identical representations. Furthermore, relationships between words are not explicitly encoded, making it difficult to capture semantic similarity, contextual dependencies, and deeper linguistic structures. These limitations motivated the development of more expressive representation methods, which will be discussed in the following sections \cite{eisenstein2019introduction}.
+
+
+
+\subsection{Distributional Semantics}
+
+While the Bag-of-Words representation provides an effective mechanism for transforming textual documents into feature vectors, it does not explicitly capture semantic relationships between words. Under the Bag-of-Words model, words are treated as independent symbols, and their meaning is represented only through occurrence frequencies. As a consequence, semantically related words remain disconnected unless they explicitly share similar counts within the representation \cite{eisenstein2019introduction}.
+
+An alternative perspective is offered by \textit{distributional semantics}, a family of approaches that attempts to infer semantic information directly from language usage patterns. Rather than relying on manually constructed linguistic resources, distributional methods exploit the statistical regularities that emerge from large text corpora \cite{eisenstein2019introduction}.
+
+The theoretical foundation of distributional semantics is known as the \textit{Distributional Hypothesis}. According to this principle, words that occur in similar linguistic contexts tend to exhibit related meanings. Consequently, semantic relationships can be inferred by analyzing the environments in which words appear rather than relying exclusively on predefined lexical resources \cite{eisenstein2019introduction}.
+
+To illustrate this idea, Eisenstein presents the example of the previously unknown word \textit{tezgüino}. Even without knowing its meaning, it is possible to infer semantic information by observing the contexts in which the word appears:
+
+\begin{enumerate} 
+	\item A bottle of tezgüino is on the table. 
+	\item Everybody likes tezgüino. 
+	\item Don't have tezgüino before you drive. 
+	\item We make tezgüino out of corn. 
+\end{enumerate}
+
+From these contextual clues, it becomes possible to infer that \textit{tezgüino} is likely associated with a drink, and more specifically with an alcoholic beverage. This example illustrates how semantic knowledge can emerge from contextual evidence alone \cite{eisenstein2019introduction}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.75\textwidth]{figures/distributional_hypothesis} 
+	\caption{Distributional statistics associated with the word \textit{tezgüino} and several related terms. Adapted from \cite{eisenstein2019introduction}.} 
+	\label{fig:distributional_hypothesis} 
+\end{figure}
+
+Figure~\ref{fig:distributional_hypothesis} provides a concrete example of the Distributional Hypothesis. By comparing the contextual distributions associated with different words, it becomes possible to identify semantic similarities without relying on manually defined knowledge. In the example proposed by Eisenstein, the contextual behaviour of \textit{tezgüino} is substantially closer to words such as \textit{wine} than to unrelated terms, suggesting semantic relatedness based exclusively on contextual evidence \cite{eisenstein2019introduction}.
+
+Distributional semantics therefore relies on the construction of \textit{word representations}, namely numerical descriptions that summarize how words are used across large collections of text. Rather than characterizing words through manually specified semantic definitions, distributional methods represent them according to the contexts in which they appear. The resulting representations capture contextual patterns and statistical associations that can subsequently be exploited by machine learning algorithms \cite{eisenstein2019introduction}.
+
+An important design choice concerns the definition of \textit{context}. Different approaches employ different notions of contextual information. A context may correspond to neighbouring words, entire documents, syntactic dependency relations, or other linguistic structures. Small context windows tend to emphasize syntactic similarities, while larger contexts generally capture broader topical and semantic relationships \cite{eisenstein2019introduction}.
+
+The resulting representations enable the comparison of words through their contextual behaviour. Words that appear in similar contexts tend to receive similar representations, allowing semantic similarity to be quantified mathematically. In this way, distributional semantics transforms linguistic meaning into a statistical and computationally tractable problem \cite{eisenstein2019introduction}.
+
+It is important to distinguish between \textit{distributional} and \textit{distributed} semantics. Distributional semantics refers to the extraction of meaning from contextual statistics and co-occurrence patterns. Distributed semantics, instead, concerns the representation of meaning through numerical vectors rather than symbolic structures. While distributed representations are often learned from distributional statistics, they can also be obtained through supervised learning procedures \cite{eisenstein2019introduction}.
+
+The concepts introduced by distributional semantics laid the foundations for modern distributed representations and word embedding techniques. By representing words as dense vectors learned from contextual information, these methods provide richer semantic descriptions than traditional count-based approaches and constitute one of the most influential developments in contemporary Natural Language Processing \cite{eisenstein2019introduction}.
+
+
+\subsection{Word Embeddings}
+
+A natural consequence of the Distributional Hypothesis is the construction of numerical representations capable of capturing contextual and semantic information. These representations are commonly known as \textit{word embeddings} and constitute an important development in modern Natural Language Processing \cite{eisenstein2019introduction}.
+
+Word embeddings represent each word as a dense vector of real numbers embedded within a continuous vector space. Formally, a word \(i\) can be associated with a vector
+
+\[ 
+u_i \in \mathbb{R}^{K}, 
+\]
+
+where \(K\) denotes the dimensionality of the embedding space \cite{eisenstein2019introduction}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=1\textwidth]{figures/semantic_relationships} 
+	\caption{Semantic regularities emerging from distributed word representations. Adapted from \cite{eisenstein2019introduction}.} \label{fig:word_embeddings} 
+\end{figure}
+
+Figure~\ref{fig:word_embeddings} illustrates how semantic relationships can emerge naturally within embedding spaces. The original word embeddings are typically represented in high-dimensional vector spaces, often containing hundreds of dimensions. Since such spaces cannot be directly visualized, the figure shows a two-dimensional projection of the original representations for illustrative purposes \cite{eisenstein2019introduction}.
+
+Despite the dimensionality reduction, meaningful semantic structures remain visible. Words that share similar meanings or comparable linguistic roles tend to appear close to one another, while semantic relationships such as \textit{king}--\textit{queen}, \textit{man}--\textit{woman}, and \textit{brother}--\textit{sister} exhibit remarkably regular geometric patterns. According to Eisenstein, these relationships emerge directly from distributional statistics without requiring manually annotated semantic information \cite{eisenstein2019introduction}.
+
+\paragraph{Word Embedding Models} 
+
+Many approaches have been proposed for learning distributed word representations from large text corpora. Among the most influential methods are Continuous Bag-of-Words (CBOW) and Skip-Gram, introduced within the Word2Vec framework \cite{mikolov2013distributed}. These models learn vector representations by exploiting the contextual information surrounding each word in a corpus \cite{eisenstein2019introduction}.
+
+\paragraph{Continuous Bag-of-Words (CBOW)} 
+
+The Continuous Bag-of-Words model predicts a target word from its surrounding context. Instead of directly using neighbouring words, CBOW computes a continuous vector representation of the local context and uses it to estimate the most probable target word.
+
+Given a context window of size \(h\), the context representation can be expressed as
+
+\[ 
+v_m = \frac{1}{2h} \sum_{n=1}^{h} (v_{w_{m+n}}+v_{w_{m-n}}), 
+\]
+
+where \(v_{w_{m+n}}\) and \(v_{w_{m-n}}\) denote the embeddings of neighbouring words surrounding the target word \(w_m\) \cite{eisenstein2019introduction}.
+
+\paragraph{Skip-Gram}
+
+While CBOW predicts a target word from its context, the Skip-Gram model adopts the opposite strategy. Given a target word, the model attempts to predict the words that appear within its local context window \cite{eisenstein2019introduction}.
+
+More formally, given a target word \(w_m\), the Skip-Gram objective consists of maximizing the probability of observing the surrounding context words. Considering a context window of size \(h_m\), the approximation to the corpus log-likelihood can be expressed as
+
+\[ 
+\log p(w) \approx \sum_{m=1}^{M} \sum_{n=1}^{h_m} \log p(w_{m-n}\mid w_m) + \log p(w_{m+n}\mid w_m), 
+\]
+
+where \(w_m\) denotes the target word and \(w_{m-n}\), \(w_{m+n}\) denote the neighbouring words located within the context window \cite{eisenstein2019introduction}.
+
+Unlike CBOW, which aggregates contextual information and predicts the central word, Skip-Gram uses the target word as the source of information and learns representations capable of predicting surrounding linguistic contexts. This formulation allows the model to associate the same word with a variety of contextual environments, often producing richer semantic representations \cite{eisenstein2019introduction}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=1\textwidth]{figures/cbow_skipgram} 
+	\caption{Continuous Bag-of-Words (CBOW) and Skip-Gram architectures. Adapted from \cite{eisenstein2019introduction}.} \label{fig:cbow_skipgram} 
+\end{figure}
+
+Figure~\ref{fig:cbow_skipgram} compares the two architectures. In CBOW, neighbouring words are used to infer the central target word. In Skip-Gram, the central word is used to predict the surrounding context words. Although both approaches learn distributed representations from contextual information, they differ in the direction of the prediction task \cite{eisenstein2019introduction}.
+
+According to Eisenstein, Skip-Gram generally achieves stronger performance in semantic evaluation tasks, whereas CBOW is usually more computationally efficient and faster to train. Both methods played a fundamental role in the popularization of neural word embeddings and contributed significantly to the development of modern distributed representations \cite{eisenstein2019introduction}.
+
+\paragraph{Semantic Similarity} 
+
+One of the most important properties of word embeddings is their ability to capture semantic relationships through geometric structures in the embedding space. Since semantically related words tend to occupy nearby regions of the vector space, their similarity can be quantified using mathematical measures defined directly on the corresponding vectors.
+
+A commonly adopted metric is the cosine similarity, defined as
+
+\[ 
+\mathrm{cos}(u_i,u_j)= \frac{u_i \cdot u_j} {\|u_i\|\|u_j\|}, 
+\]
+
+where \(u_i\) and \(u_j\) denote the embeddings of two words, \(u_i \cdot u_j\) is their inner product, and \(\|u_i\|\), \(\|u_j\|\) represent their Euclidean norms \cite{eisenstein2019introduction}.
+
+The use of cosine similarity is motivated by the fact that word embeddings are primarily intended to encode semantic information through their relative positions in the vector space. Rather than comparing the absolute magnitude of two vectors, cosine similarity focuses on their orientation, making it possible to evaluate whether two words tend to occur in similar contexts regardless of their absolute frequency in the training corpus.
+
+Cosine similarity measures the angle between two vectors independently of their magnitude. It ranges from \(-1\) to \(1\). Values closer to \(1\) indicate vectors with similar orientations, values around \(0\) indicate approximately orthogonal representations, and negative values indicate increasingly opposite orientations. In embedding spaces, higher cosine similarity is generally interpreted as stronger representational similarity.
+
+Beyond simple similarity comparisons, word embeddings are capable of capturing more complex semantic relationships. As illustrated in Figure~\ref{fig:word_embeddings}, analogical relationships such as \textit{king}--\textit{queen}, \textit{man}--\textit{woman}, and \textit{brother}--\textit{sister} emerge as regular geometric patterns within the embedding space. According to Eisenstein, these semantic structures arise directly from distributional statistics learned from large text corpora and do not require manually encoded linguistic rules \cite{eisenstein2019introduction}.
+
+The ability to represent semantic similarity mathematically constitutes one of the major advantages of word embeddings over traditional count-based representations. Instead of relying exclusively on exact lexical matches, machine learning systems can exploit geometric proximity within the embedding space to identify semantically related concepts and infer meaningful linguistic relationships.
+
+Although word embeddings provide substantially richer representations than traditional count-based approaches, they still associate a single vector with each word independently of the specific context in which that word appears. Consequently, different meanings associated with the same lexical item are represented by the same embedding. This limitation motivated the development of contextualized representations, which dynamically adapt word embeddings according to the surrounding linguistic context and are discussed in the following section \cite{eisenstein2019introduction}.
+
+\subsection{Contextual Embeddings}
+
+Although word embeddings provide significantly richer representations than traditional count-based models, they still associate a single vector with each word independently of the context in which the word appears. Consequently, words exhibiting multiple meanings are represented by a single embedding regardless of their actual usage within a sentence \cite{eisenstein2019introduction}.
+
+To address this limitation, modern Natural Language Processing systems increasingly rely on contextualized word representations. Instead of assigning a fixed embedding to each word, contextual models generate representations dynamically according to the linguistic environment in which the word occurs \cite{eisenstein2019introduction}.
+
+Contextual embeddings are designed to incorporate information from neighbouring words and surrounding sentences directly into the representation process. As a result, the same lexical item can receive multiple vector representations depending on its contextual usage. This capability allows the model to capture semantic ambiguities and contextual nuances that cannot be represented using traditional static embeddings \cite{eisenstein2019introduction}.
+
+\paragraph{ELMo}
+
+One of the earliest and most influential contextualized representation models is ELMo (Embeddings from Language Models). ELMo generates contextualized word representations by extracting internal states from a deep bidirectional language model trained on large amounts of unlabeled text \cite{peters2018deep}.
+
+Unlike traditional embeddings, which rely on a fixed lookup table, ELMo computes representations dynamically as a function of the surrounding context. The resulting embeddings can then be employed as input representations for a wide range of downstream Natural Language Processing tasks, including text classification, sequence labeling, and information extraction \cite{eisenstein2019introduction}.
+
+The use of contextualized representations often leads to substantial performance improvements over static word embeddings, since the model is able to integrate contextual information directly into the learned representation. As a consequence, contextual embeddings became a key component of modern language understanding systems and paved the way for subsequent transformer-based architectures \cite{eisenstein2019introduction}.
+
+While contextual embeddings improve the representation of individual words, many Natural Language Processing applications require representations of larger linguistic units such as sentences and documents. This requirement motivated the development of sentence embeddings, which extend representation learning beyond single lexical items and are discussed in the following section \cite{eisenstein2019introduction}.
+
+
+\subsection{Sentence Embeddings}
+
+While word embeddings provide effective representations of individual lexical units, many Natural Language Processing tasks require representations of larger linguistic structures such as phrases, sentences, paragraphs, or complete documents. Retrieval systems, question answering frameworks, and information extraction pipelines frequently depend on the semantic content of entire sentences rather than isolated words \cite{eisenstein2019introduction}.
+
+Sentence representations can be obtained through simple composition strategies or more sophisticated neural architectures. According to Eisenstein, one of the simplest and surprisingly effective approaches consists of averaging the embeddings of all constituent words, producing a single vector that summarizes the semantic content of the sentence. This approach can be interpreted as a compositional representation, where the meaning of the entire sentence is derived from the representations of its individual words. More advanced methods employ recurrent neural networks, encoder-decoder architectures, autoencoders, or transformer-based models to construct sentence-level embeddings capable of capturing richer contextual and semantic information \cite{eisenstein2019introduction}.
+
+\paragraph{Skip-Thought Representations}
+
+One influential approach to sentence representation is the Skip-Thought model. In this framework, each sentence is encoded into a dense vector representation and the model is trained to predict neighboring sentences within a corpus. The resulting sentence embedding therefore captures information not only about the sentence itself but also about its surrounding context \cite{kiros2015skipthought}.
+
+Skip-Thought can be viewed as a distributional-compositional approach: the representation of each sentence is computed compositionally from the representations of its constituent words, while the learning objective is based on distributional information derived from sentence co-occurrence patterns \cite{eisenstein2019introduction}.
+
+Sentence embeddings are particularly relevant in retrieval-oriented systems. By representing complete sentences as dense vectors, semantically related textual units can be compared through vector similarity computations. Similar sentences tend to occupy nearby regions of the embedding space, enabling efficient retrieval mechanisms based on semantic similarity rather than exact lexical overlap \cite{eisenstein2019introduction}.
+
+This principle constitutes the foundation of many modern dense retrieval systems and is particularly relevant for the sentence-level retrieval pipeline investigated in this thesis.
+
+\section{Large Language Models} 
+
+Large Language Models (LLMs) have become a central component of contemporary Natural Language Processing systems. These models are designed to process and generate natural language by learning statistical and semantic patterns from large text collections \cite{alammar2024handson}.
+
+Modern LLMs are typically based on deep neural architectures trained on billions or even trillions of tokens. Through exposure to large-scale textual corpora, they learn complex linguistic regularities, enabling them to perform a wide variety of tasks including text generation, summarization, question answering, translation, classification, information extraction, and semantic retrieval \cite{alammar2024handson}.
+
+Unlike traditional Natural Language Processing systems, which were often designed for specific tasks, Large Language Models are general-purpose language systems. A single pretrained model can be adapted to many downstream applications, either through fine-tuning or prompting techniques that specify the desired behavior at inference time \cite{alammar2024handson}.
+
+The following sections introduce the main concepts underlying Large Language Models, including the transition from distributed representations to neural language models, the Transformer architecture, modern pretraining paradigms, and the limitations that motivated the development of Retrieval-Augmented Generation systems.
+
+\subsection{From Word Embeddings to Language Models} 
+
+Word embeddings and sentence representations represented a significant advancement over traditional count-based approaches because they allowed semantic information to be encoded within dense vector spaces. However, these representations primarily focus on encoding linguistic units rather than modeling language generation or reasoning processes as a whole \cite{alammar2024handson}.
+
+As Natural Language Processing tasks became more complex, researchers sought models capable of understanding complete sequences rather than isolated words or sentences. This objective led to the development of neural language models, which learn the statistical structure of language by predicting words from surrounding contexts and progressively acquiring knowledge about syntax, semantics, and discourse \cite{alammar2024handson}.
+
+The evolution from static word representations to neural language models ultimately culminated in the Transformer architecture, which enabled large-scale pretraining and laid the foundation for contemporary Large Language Models \cite{alammar2024handson}.
+
+\subsection{Transformer Architecture} 
+
+Before the introduction of the Transformer architecture, most neural language models relied on recurrent neural networks (RNNs), Long Short-Term Memory networks (LSTMs), or Gated Recurrent Units (GRUs) for sequence processing. These architectures process textual data sequentially, generating hidden representations that depend on previously observed elements in the sequence \cite{vaswani2023attentionneed}.
+
+Although recurrent architectures achieved remarkable results in tasks such as language modeling and machine translation, their sequential nature limited computational parallelization and made it difficult to capture long-range dependencies efficiently \cite{vaswani2023attentionneed}.
+
+To address these limitations, Vaswani et al. proposed the Transformer architecture, a neural model based entirely on attention mechanisms and explicitly designed to remove recurrence from sequence processing. Unlike recurrent architectures, the Transformer computes representations for all positions in a sequence in parallel during training, improving computational parallelization and enabling large-scale training \cite{vaswani2023attentionneed}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.95\textwidth]{figures/transformer_architecture} 
+	\caption{The Transformer architecture. Adapted from \cite{vaswani2023attentionneed}.} 
+	\label{fig:transformer_architecture} 
+\end{figure}
+
+Figure~\ref{fig:transformer_architecture} illustrates the overall Transformer architecture. The model follows an encoder-decoder design, where the encoder transforms the input sequence into a set of contextual representations and the decoder generates the output sequence by attending both to previously generated outputs and to the encoder representations \cite{vaswani2023attentionneed}.
+
+\paragraph{Attention Mechanisms} 
+
+The central innovation of the Transformer architecture is the attention mechanism. Unlike recurrent architectures, which process tokens sequentially and progressively propagate information through hidden states, attention enables direct interactions between all elements of a sequence regardless of their distance from one another \cite{vaswani2023attentionneed}.
+
+More specifically, attention allows the model to determine which parts of an input sequence are most relevant for processing a particular token. Instead of relying exclusively on neighbouring words or sequential memory, each token can dynamically access information from all other tokens in the sequence.
+
+An attention mechanism operates on three fundamental components:
+
+\begin{itemize} 
+	\item \textbf{Query (Q):} a vector representing the element currently seeking information; 
+	\item \textbf{Key (K):} vectors describing the available information sources; 
+	\item \textbf{Value (V):} vectors containing the information associated with each key. 
+\end{itemize}
+
+Intuitively, the query determines what information is being requested, the keys determine where relevant information may be located, and the values contain the actual information returned by the attention mechanism.
+
+Given a query vector, the model computes compatibility scores with all available keys. These scores determine the relative importance of the corresponding values and are subsequently used to produce a weighted combination of the available information \cite{vaswani2023attentionneed}.
+
+\paragraph{Scaled Dot-Product Attention}
+
+The Transformer employs a specific attention formulation known as \textit{Scaled Dot-Product Attention}. Given matrices of queries \(Q\), keys \(K\), and values \(V\), attention is computed as
+
+\[ 
+\mathrm{Attention}(Q,K,V) = \mathrm{softmax} \left( \frac{QK^T} {\sqrt{d_k}} \right) V, 
+\]
+
+where: 
+
+\begin{itemize} 
+	
+	\item \(Q\) is the matrix of queries; 
+	\item \(K\) is the matrix of keys; 
+	\item \(V\) is the matrix of values; 
+	\item \(d_k\) is the dimensionality of the key vectors. 
+\end{itemize}
+
+The matrices \(Q\), \(K\), and \(V\) are obtained by applying learned linear projections to the input representations. Queries represent the information requests generated by each token, keys represent the information available throughout the sequence, and values contain the information that may contribute to the final representation \cite{vaswani2023attentionneed}.
+
+The term 
+
+\[ 
+QK^T 
+\] 
+
+computes the pairwise similarity scores between queries and keys. Intuitively, these scores quantify how strongly each element of the sequence should attend to every other element. Larger values indicate stronger relationships between the corresponding tokens \cite{vaswani2023attentionneed}.
+
+The similarity scores obtained from \(QK^T\) are transformed through the softmax function. Given a vector of scores \(\mathbf{z}\), the \(i\)-th component of the softmax operation is defined as 
+
+\[ 
+\mathrm{softmax}(\mathbf{z})_i = \frac{e^{z_i}}{\sum_j e^{z_j}}. 
+\]
+
+The softmax function converts the raw similarity scores into normalized attention weights. These weights are non-negative and sum to one, allowing them to be interpreted as relative importance values assigned to different positions within the sequence \cite{vaswani2023attentionneed}.
+
+The computation can be interpreted as a sequence of four steps:
+
+\begin{enumerate} 
+	\item Compute the similarity between queries and keys through the matrix product \(QK^T\); 
+	\item Scale the resulting scores by \(\sqrt{d_k}\); 
+	\item Apply the softmax function to convert the scores into normalized attention weights; 
+	\item Use the weights to generate a weighted combination of the value vectors. 
+\end{enumerate}
+
+The scaling factor \(\sqrt{d_k}\) plays an important role in stabilizing training. Without this normalization, the magnitude of the dot products increases with vector dimensionality, potentially causing the softmax function to operate in regions where gradients become extremely small. By scaling the compatibility scores, the Transformer maintains more stable optimization dynamics and improves the effectiveness of the attention mechanism \cite{vaswani2023attentionneed}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.85\textwidth]{figures/attention_mechanism} 
+	\caption{Scaled Dot-Product Attention and Multi-Head Attention. Adapted from \cite{vaswani2023attentionneed}.} \label{fig:attention_mechanism} 
+\end{figure}
+
+Figure~\ref{fig:attention_mechanism} illustrates the computation performed by the attention mechanism. Each query interacts with all available keys, producing attention scores that determine how information contained in the value vectors contributes to the final representation \cite{vaswani2023attentionneed}.
+ 
+\paragraph{Multi-Head Attention} 
+
+While Scaled Dot-Product Attention enables the model to focus on relevant elements of a sequence, a single attention computation may not be sufficient to capture all linguistic relationships simultaneously. Different dependencies, such as syntactic structures, semantic associations, and long-range contextual interactions, may require distinct attention patterns.
+
+To address this limitation, the Transformer employs the Multi-Head Attention mechanism, which performs multiple attention operations in parallel \cite{vaswani2023attentionneed}.
+
+Formally, Multi-Head Attention is defined as
+
+\[ 
+\mathrm{MultiHead}(Q,K,V) = \mathrm{Concat} (\mathrm{head}_1,\ldots,\mathrm{head}_h)W^O, 
+\]
+
+where each attention head is computed independently as 
+
+\[ 
+\mathrm{head}_i = \mathrm{Attention} (QW_i^Q,KW_i^K,VW_i^V). 
+\]
+
+The matrices \(W_i^Q\), \(W_i^K\), and \(W_i^V\) are learned projection matrices used to transform the original queries, keys, and values into lower-dimensional vector spaces. The matrix \(W^O\) represents a final projection applied after concatenating the outputs of all attention heads \cite{vaswani2023attentionneed}.
+
+More specifically: 
+
+\begin{itemize} 
+	\item \(W_i^Q\) projects the original query matrix \(Q\); 
+	\item \(W_i^K\) projects the key matrix \(K\); 
+	\item \(W_i^V\) projects the value matrix \(V\); 
+	\item \(W^O\) combines the outputs generated by all attention heads. 
+\end{itemize}
+
+Rather than computing a single attention distribution, Multi-Head Attention allows the model to attend to information from different representation subspaces simultaneously. Each head can learn to focus on different aspects of the input sequence, enabling the Transformer to capture a richer variety of linguistic relationships than would be possible with a single attention operation \cite{vaswani2023attentionneed}.
+
+In the original Transformer architecture proposed by Vaswani et al., \(h=8\) attention heads are used. For each head, the dimensionality of the key and value vectors is reduced according to
+
+\[
+d_k=d_v=\frac{d_{model}}{h}, 
+\]
+
+where \(d_{model}=512\). Consequently, each head operates on vectors of dimension 64 while maintaining approximately the same computational cost as a single full-dimensional attention mechanism \cite{vaswani2023attentionneed}.
+
+\paragraph{Encoder and Decoder Structure} 
+
+As illustrated in Figure~\ref{fig:transformer_architecture}, the Transformer follows an encoder-decoder architecture composed of two main components: an encoder responsible for processing the input sequence and a decoder responsible for generating the output sequence \cite{vaswani2023attentionneed}.
+
+The encoder consists of a stack of identical layers. In the original Transformer architecture proposed by Vaswani et al., the encoder is composed of \(N = 6\) layers. Each layer contains two principal sub-components:
+
+\begin{itemize} 
+	\item a Multi-Head Self-Attention mechanism; 
+	\item a position-wise Feed-Forward Network. 
+\end{itemize}
+
+The self-attention layer allows each token to interact with all other tokens in the input sequence, enabling the model to capture contextual dependencies regardless of their distance. The contextualized representations produced by the attention mechanism are then passed to a position-wise Feed-Forward Network (FFN), which applies nonlinear transformations independently to each token representation \cite{vaswani2023attentionneed}.
+
+Formally, the Feed-Forward Network is defined as 
+
+\[ 
+\mathrm{FFN}(x) = \max(0,xW_1+b_1)W_2+b_2, 
+\]
+
+where \(W_1\) and \(W_2\) are learned weight matrices and \(b_1\), \(b_2\) are bias vectors \cite{vaswani2023attentionneed}.
+
+The nonlinear activation function, implemented through the Rectified Linear Unit (ReLU), allows the model to capture more complex relationships than would be possible through purely linear transformations. Consequently, the Feed-Forward Network increases the expressive capacity of the Transformer while preserving computational efficiency.
+
+The ReLU activation function is defined as
+
+\[ 
+\mathrm{ReLU}(x)=\max(0,x). 
+\]
+
+Negative inputs are mapped to zero, whereas positive values are preserved. This simple nonlinear transformation enables neural networks to model complex patterns that cannot be represented through linear operations alone \cite{vaswani2023attentionneed}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.85\textwidth]{figures/relu} 
+	\caption{Rectified Linear Unit (ReLU) activation function.} 
+	\label{fig:relu} 
+\end{figure}
+
+Figure~\ref{fig:relu} shows the behavior of the ReLU activation function. Values smaller than zero are suppressed, while positive inputs are passed unchanged. Owing to its computational simplicity and effectiveness during optimization, ReLU has become one of the most widely used activation functions in modern neural architectures.
+
+In addition to these components, each encoder layer incorporates residual connections and layer normalization. Residual connections allow information to flow more easily through deep networks by adding the original input of a layer to its output, while layer normalization stabilizes training and improves convergence \cite{vaswani2023attentionneed}.
+
+The decoder is also composed of \(N = 6\) stacked layers. Similarly to the encoder, each decoder layer contains a Multi-Head Attention mechanism and a Feed-Forward Network. However, the decoder introduces two additional elements.
+
+First, the decoder employs a Masked Multi-Head Attention mechanism. During sequence generation, the model should not have access to future tokens that have not yet been produced. To enforce this constraint, attention scores associated with future positions are masked before the application of the softmax function \cite{vaswani2023attentionneed}.
+
+This masking operation prevents each decoder position from attending to subsequent positions, thereby preserving autoregressive generation. Consequently, each output token is predicted using only the context available up to the corresponding generation step \cite{vaswani2023attentionneed}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.85\textwidth]{figures/masked_attention} 
+	\caption{Illustration of the masking mechanism used in decoder self-attention. Black cells indicate future positions that are inaccessible during prediction, preventing information leakage from tokens that have not yet been generated. Author's elaboration.} \label{fig:masked_attention} 
+\end{figure}
+
+Figure~\ref{fig:masked_attention} illustrates the masking process applied within the decoder. The lower triangular structure allows each token to attend only to itself and to preceding tokens. Future positions are masked and therefore do not contribute to the attention computation. This mechanism ensures that sequence generation remains autoregressive and that predictions are produced using only information that would realistically be available at inference time.
+
+Second, the decoder incorporates an Encoder-Decoder Attention layer. In this component, the decoder attends to the contextual representations produced by the encoder, allowing information extracted from the input sequence to influence output generation \cite{vaswani2023attentionneed}.
+
+In this way, the decoder simultaneously exploits information originating from the generated output sequence and from the contextual representations produced by the encoder. This interaction allows the Transformer to establish complex dependencies between input and output sequences during generation \cite{vaswani2023attentionneed}.
+
+Together, these components enable the Transformer to model complex dependencies between input and output sequences while maintaining a highly parallelizable architecture. This combination of attention mechanisms, feed-forward processing, residual connections, and normalization layers constitutes the foundation upon which modern Large Language Models have been built \cite{vaswani2023attentionneed}.
+
+
+
+
+\paragraph{Positional Encoding}
+
+Since the Transformer processes all tokens simultaneously rather than sequentially, positional information is not inherently available to the architecture. Without additional mechanisms, the model would not be able to distinguish between different word orders \cite{vaswani2023attentionneed}.
+
+To address this limitation, Vaswani et al. introduced positional encodings, which are added to the input embeddings before they enter the encoder and decoder stacks. These encodings provide explicit information about the position of each token within the sequence \cite{vaswani2023attentionneed}.
+
+In the original Transformer architecture, positional encodings are computed using sinusoidal functions of different frequencies:
+
+\[ 
+PE(pos,2i) = \sin\left( \frac{pos} {10000^{2i/d_{model}}} \right) 
+\]
+
+\[ 
+PE(pos,2i+1) = \cos\left( \frac{pos} {10000^{2i/d_{model}}} \right), 
+\]
+
+where \(pos\) denotes the position of the token within the sequence and \(i\) identifies a dimension of the positional encoding vector \cite{vaswani2023attentionneed}.
+
+By combining token embeddings with positional encodings, the Transformer can incorporate information about both semantic content and token order. This enables the model to capture sequential structure despite relying entirely on attention mechanisms rather than recurrence \cite{vaswani2023attentionneed}.
+
+\subsection{Pre-training and In-Context Learning} 
+
+The remarkable capabilities exhibited by modern Large Language Models are largely a consequence of their training paradigm. Rather than being trained directly on a specific task, LLMs undergo a large-scale pre-training phase during which they learn general linguistic knowledge from massive text corpora \cite{alammar2024handson}.
+
+\paragraph{Pre-training} 
+
+Pre-training consists of exposing a neural language model to large collections of unlabeled text and optimizing it to predict missing or subsequent tokens within a sequence. Through this self-supervised learning process, the model gradually acquires information about grammar, semantics, factual knowledge, and common linguistic patterns without requiring manually annotated datasets \cite{alammar2024handson}.
+
+Given a sequence of tokens 
+
+\[ 
+(x_1,x_2,\ldots,x_n), 
+\]
+
+an autoregressive language model is typically trained to estimate the probability of the next token conditioned on the previous context:
+
+\[ 
+P(x_t \mid x_1,\ldots,x_{t-1}). 
+\]
+
+By repeatedly solving this prediction task across billions or trillions of tokens, the model learns rich internal representations that can subsequently be transferred to a wide range of downstream applications \cite{alammar2024handson}.
+
+The result of pre-training is a foundation model capable of performing many language-related tasks without being explicitly trained for each individual application. Rather than learning a new set of parameters for every task, modern LLMs can often adapt their behavior directly through natural-language instructions and examples provided at inference time \cite{alammar2024handson}.
+
+\paragraph{In-Context Learning} 
+
+One of the distinctive capabilities demonstrated by modern Large Language Models is in-context learning. In this setting, the model conditions its predictions on task descriptions, instructions, or examples included directly within the input prompt without updating its parameters \cite{brown2020language}.
+
+Depending on the amount of information provided, different prompting paradigms can be distinguished:
+
+\begin{itemize} 
+	\item \textbf{Zero-shot learning}, where only a task description is provided;
+	\item \textbf{One-shot learning}, where a single example accompanies the instruction; 
+	\item \textbf{Few-shot learning}, where multiple examples are included in the prompt. 
+\end{itemize}
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=1\textwidth]{figures/in_context_learning} 
+	\caption{Examples of zero-shot, one-shot, and few-shot prompting. Adapted from \cite{alammar2024handson}.} \label{fig:in_context_learning} 
+\end{figure}
+
+Figure~\ref{fig:in_context_learning} illustrates the main prompting paradigms used in in-context learning. In the zero-shot setting, the model receives only task instructions. One-shot learning augments the prompt with a single labeled example, whereas few-shot learning provides multiple examples that demonstrate the desired input-output behavior. By conditioning on these demonstrations, Large Language Models can adapt to new tasks without updating their internal parameters \cite{alammar2024handson}.
+
+Despite their impressive capabilities, Large Language Models rely primarily on knowledge stored within their parameters during pre-training. This characteristic introduces several important limitations, including outdated information, limited access to external knowledge, and the potential generation of factually incorrect responses. These issues motivated the development of Retrieval-Augmented Generation systems and are discussed in the following section \cite{alammar2024handson}.
+
+\subsection{Limitations of Parametric Knowledge}
+
+The knowledge exhibited by Large Language Models originates primarily from the information acquired during pre-training. Although this training paradigm enables impressive linguistic and reasoning capabilities, it also introduces several limitations related to knowledge availability, factual reliability, and continuous updating \cite{alammar2024handson}.
+
+These limitations become particularly evident in knowledge-intensive domains, where access to accurate and up-to-date information is essential. Understanding the constraints of parametric knowledge is therefore crucial for motivating the retrieval-based approaches discussed in subsequent sections.
+
+\paragraph{Knowledge Stored in Parameters}
+
+Large Language Models acquire a substantial portion of their linguistic and factual capabilities during the pre-training phase. By processing large text corpora, they learn linguistic patterns, factual associations, semantic relationships, and statistical regularities that become encoded within the parameters of the neural network \cite{alammar2024handson}. This internalized information is commonly referred to as \textit{parametric knowledge} because it is stored directly within the learned model parameters rather than in an external knowledge repository \cite{alammar2024handson}.
+
+The scale of modern Large Language Models allows them to encode substantial amounts of information. During inference, the model draws upon this parametric knowledge to generate responses, answer questions, summarize documents, and perform a variety of language-related tasks. As a consequence, many factual capabilities emerge directly from the information absorbed during pre-training.
+
+However, parametric knowledge differs fundamentally from traditional information storage systems such as databases or search engines. Information is not stored in an explicit or directly retrievable form. Instead, knowledge is distributed across billions of parameters and can only be accessed indirectly through the language generation process. While this representation enables remarkable generalization capabilities, it also introduces important limitations regarding knowledge accessibility, updating, and factual reliability \cite{alammar2024handson}.
+
+\paragraph{Knowledge Cutoff and Updating} 
+
+Although Large Language Models can encode substantial amounts of information within their parameters, the acquired knowledge remains fundamentally bounded by the data available during pre-training. Consequently, the model is generally unable to access information that emerged after the completion of the training process. This limitation is commonly referred to as the \textit{knowledge cutoff} problem \cite{alammar2024handson}.
+
+In practice, new events, scientific discoveries, publications, regulations, and domain-specific developments that become available after training are not automatically incorporated into the model's internal knowledge. As a result, the model may generate responses that are incomplete, outdated, or inconsistent with the most recent information available to users.
+
+Updating the knowledge of a pretrained model is also considerably more challenging than updating conventional information systems. In a traditional database, new information can be inserted directly into the knowledge repository. In contrast, incorporating new knowledge into a Large Language Model typically requires additional training procedures, such as continued pre-training or fine-tuning, both of which involve significant computational costs \cite{alammar2024handson}.
+
+These limitations become particularly problematic in rapidly evolving domains, including scientific research, medicine, biotechnology, and law, where knowledge changes continuously and access to the most recent information is essential. Consequently, relying exclusively on parametric knowledge may not be sufficient for applications requiring accurate and up-to-date responses.
+
+\paragraph{Hallucinations} 
+
+Another important limitation of Large Language Models is the phenomenon commonly referred to as \textit{hallucination}. Although LLMs can generate fluent, coherent, and contextually appropriate text, standard autoregressive language-model objectives do not directly verify the factual correctness of generated outputs. Instead, these models generate responses by estimating likely token sequences from patterns learned during training \cite{alammar2024handson}.
+
+As a consequence, the generated text may occasionally contain factually incorrect statements, fabricated references, nonexistent entities, or inaccurate descriptions of real-world information. In many cases, these outputs appear plausible and are presented with high confidence, making them difficult to distinguish from correct information.
+
+Hallucinations can arise for several reasons. The model may lack the required knowledge, rely on incomplete information stored during pre-training, incorrectly combine multiple pieces of knowledge, or generate content for queries that fall outside its area of expertise. Since language generation is optimized for producing likely text rather than verified facts, factual accuracy is not inherently guaranteed \cite{alammar2024handson}.
+
+This limitation becomes particularly problematic in knowledge-intensive domains such as scientific research, healthcare, law, and education, where inaccurate information may lead to incorrect conclusions or decisions. Consequently, reducing hallucinations has become one of the primary objectives in the development of modern Large Language Model applications.
+
+\paragraph{Motivation for Retrieval-Augmented Generation} 
+
+Retrieval-Augmented Generation (RAG) was introduced to combine parametric sequence generation with information retrieved from an external knowledge source \cite{lewis2021retrievalaugmentedgenerationknowledgeintensivenlp}. This approach addresses some of the limitations associated with parametric knowledge, as Large Language Models may struggle to provide accurate and up-to-date information when the required knowledge is unavailable, outdated, or incorrectly represented within their parameters \cite{alammar2024handson}.
+
+Retrieval-Augmented Generation addresses this problem by integrating an external retrieval component into the language generation process. Instead of relying exclusively on information stored within the model parameters, the system retrieves relevant documents from external knowledge sources and incorporates them into the context provided to the language model. The retrieved information can then be used to support and ground the generated response \cite{alammar2024handson}.
+
+By using external knowledge repositories, RAG systems reduce dependence on parametric memory and enable access to information that may not have been available during pre-training. This approach is particularly relevant in knowledge-intensive domains, where factual accuracy, transparency, and continuous knowledge updates are essential requirements. However, its effectiveness depends on whether the retrieval component identifies evidence that is relevant, complete, and correctly aligned with the information need.
+
+\section{Retrieval-Augmented Generation} 
+
+Retrieval-Augmented Generation combines information retrieval and language generation within a unified framework. A retrieval component identifies information relevant to a user query, while a language model uses the retrieved context to support response generation \cite{lewis2021retrievalaugmentedgenerationknowledgeintensivenlp,alammar2024handson}.
+
+The following sections describe the main components of RAG systems, with particular emphasis on retriever-generator architectures, dense retrieval methods, and vector-based similarity search.
+
+\subsection{Retriever and Generator Architecture} 
+
+Retrieval-Augmented Generation combines two complementary components: a retriever responsible for identifying relevant information and a generator responsible for producing the final response. By integrating information retrieval and language generation within a unified framework, RAG systems can exploit external knowledge sources during inference rather than relying exclusively on parametric knowledge stored within the language model \cite{alammar2024handson}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=1\textwidth]{figures/rag_pipeline} 
+	\caption{Basic Retrieval-Augmented Generation (RAG) pipeline. Adapted from \cite{alammar2024handson}.} 
+	\label{fig:rag_pipeline} 
+\end{figure}
+
+Figure~\ref{fig:rag_pipeline} illustrates the overall workflow of a Retrieval-Augmented Generation system. Given a user query, the retrieval component searches an external knowledge source and identifies the information that is most relevant to the information need. This stage may include both retrieval and reranking operations to improve the quality of the selected evidence \cite{alammar2024handson}.
+
+The retrieved information is subsequently provided to the language model, which performs a grounded generation step. Rather than relying exclusively on its parametric knowledge, the model exploits the retrieved context to generate a response supported by external evidence. As shown in the figure, the final output can also be associated with the sources used during generation, increasing transparency and allowing users to verify the origin of the generated information \cite{alammar2024handson}.
+
+\paragraph{Retriever}
+
+The retriever constitutes the information access component of the architecture. Its objective is to identify textual passages, documents, or knowledge units that are relevant to a user query. Modern RAG systems typically employ dense retrieval techniques based on vector representations, although alternative retrieval methods may also be used \cite{alammar2024handson}.
+
+\paragraph{Generator}
+
+The generator is generally implemented using a Large Language Model. Unlike a conventional LLM that relies exclusively on parametric knowledge, the generator receives additional contextual information originating from the retrieval stage. This retrieved evidence provides explicit grounding for the generation process and enables the model to incorporate information that may not have been available during pre-training \cite{alammar2024handson}.
+
+The effectiveness of a Retrieval-Augmented Generation system therefore depends on both its retrieval and generation components. Accurate retrieval is necessary to provide relevant evidence, while effective generation is required to integrate the retrieved information into coherent and informative responses. The retrieval stage is therefore a critical component of modern RAG architectures and is discussed in greater detail in the following section.
+
+\subsection{Dense Retrieval} 
+
+Dense retrieval is a widely adopted retrieval paradigm in modern Retrieval-Augmented Generation systems. Unlike traditional retrieval approaches based on exact keyword matching, dense retrieval represents both queries and documents as continuous vector embeddings and retrieves information according to semantic similarity within a shared embedding space \cite{alammar2024handson}.
+
+The fundamental intuition behind dense retrieval is that textual units expressing similar meanings should be mapped to nearby regions of the embedding space. Consequently, information retrieval can be formulated as a nearest-neighbor search problem, where the objective is to identify the document embeddings that are most similar to the embedding of the user query \cite{alammar2024handson}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=1\textwidth]{figures/dense_retrieval_pipeline} 
+	\caption{Relevant information is retrieved from a vector database and incorporated into the prompt before generation. Adapted from \cite{alammar2024handson}.} 
+	\label{fig:dense_retrieval_pipeline} 
+\end{figure}
+
+Figure~\ref{fig:dense_retrieval_pipeline} illustrates the dense retrieval workflow commonly adopted in RAG systems. Given a user query, an embedding model converts the query into a vector representation and projects it into the same semantic space used to represent the indexed documents. The retrieval component subsequently searches a vector database to identify the most relevant information, which is then incorporated into the prompt provided to the language model \cite{alammar2024handson}.
+
+By augmenting the original prompt with retrieved context, the language model gains access to external knowledge that may not be explicitly encoded within its parameters. This retrieval step therefore constitutes the foundation of modern RAG pipelines and can support more accurate and grounded responses when the retrieved evidence is relevant to the query and sufficiently complete \cite{alammar2024handson}.
+
+The effectiveness of dense retrieval depends primarily on the quality of the embedding representations and on the similarity measures used to compare vectors. These aspects are discussed in the following section.
+
+\subsection{Vector Search and Similarity Matching} 
+
+Once queries and documents have been transformed into dense vector representations, retrieval can be formulated as a vector search problem. The objective is to identify the documents whose embeddings are most relevant to the embedding of the user query \cite{alammar2024handson}.
+
+In this setting, semantic similarity between vector representations becomes the primary criterion used to estimate relevance. Documents that occupy nearby regions of the embedding space are considered more likely to satisfy the information need expressed by the query \cite{alammar2024handson}.
+
+In its simplest form, vector search can be performed by comparing the query embedding against all document embeddings contained in the collection. The most similar vectors are then selected as retrieval results. This procedure is commonly referred to as nearest-neighbor search, since the objective is to identify the embeddings located closest to the query within the vector space \cite{alammar2024handson}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.85\textwidth]{figures/vector_search} 
+	\caption{Nearest-neighbor search using document and query embeddings stored in a vector database. Adapted from \cite{alammar2024handson}.} 
+	\label{fig:vector_search} 
+\end{figure}
+
+Figure~\ref{fig:vector_search} illustrates the principle of vector search. Documents are first transformed into embeddings and stored within a vector database. At query time, the user query is encoded using the same embedding model and projected into the shared semantic space. Retrieval is then performed by identifying the vectors nearest to the query embedding, thus returning the most semantically relevant documents \cite{alammar2024handson}.
+
+While exhaustive comparison is feasible for small collections, modern retrieval systems often operate over millions of embeddings. Consequently, practical implementations rely on specialized indexing structures and vector databases capable of performing similarity search efficiently. Vector databases store document embeddings and provide optimized mechanisms for retrieving nearest neighbors with low latency \cite{alammar2024handson}.
+
+Libraries such as FAISS provide efficient implementations of similarity search and approximate nearest-neighbor methods for large collections of dense vectors \cite{johnson2017billionscalesimilaritysearchgpus}. These methods constitute an important component of modern dense retrieval pipelines and can be employed within Retrieval-Augmented Generation systems.
+
+\subsection{Chunking Strategies}
+
+One limitation of modern embedding models and Transformer architectures is that they operate within a finite context window. As a consequence, long documents cannot always be processed as a single unit and must often be divided into smaller textual segments before being embedded and indexed \cite{alammar2024handson}.
+
+This process, commonly referred to as \textit{chunking}, consists of partitioning a document into multiple pieces that can be independently represented, stored, and retrieved. The resulting chunks constitute the fundamental retrieval units employed by dense retrieval and Retrieval-Augmented Generation systems \cite{alammar2024handson}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.95\textwidth]{figures/chunking_pipeline} 
+	\caption{Conversion of a document into multiple chunks, followed by embedding generation and storage within a vector database. Adapted from \cite{alammar2024handson}.} 
+	\label{fig:chunking_pipeline} 
+\end{figure}
+
+Figure~\ref{fig:chunking_pipeline} illustrates the chunking process. Rather than representing an entire document through a single embedding, the document is divided into smaller textual units. Each chunk is independently transformed into a vector representation and stored within a vector database, enabling fine-grained retrieval of specific information \cite{alammar2024handson}.
+
+Different chunking strategies can be adopted depending on the characteristics of the data and the retrieval objectives. Documents may be divided into passages, sentences, fixed-length token windows, or other semantic units. The granularity of the chunks can influence retrieval behavior and the composition of the information provided to the language model \cite{alammar2024handson}.
+
+Coarser retrieval units generally preserve more contextual information but may introduce irrelevant content, whereas finer-grained units can provide more focused evidence while reducing the surrounding context \cite{chen2024densexretrievalretrieval}. Consequently, selecting an appropriate retrieval granularity constitutes an important design decision in Retrieval-Augmented Generation systems.
+
+The number of retrieved units, commonly denoted by \(k\), represents an additional configuration parameter. Increasing \(k\) increases the amount of evidence supplied to the generator, but may also add irrelevant, redundant, or conflicting information. In this thesis, retrieval granularity and retrieval depth are therefore treated as distinct but related design choices.
+
+\section{Knowledge Granularity in Retrieval Systems}
+
+One of the most important design choices in Retrieval-Augmented Generation systems concerns the granularity of the retrieval units used during information access. While traditional retrieval systems often operate on complete documents or passages, modern dense retrieval architectures allow information to be indexed and retrieved at different levels of granularity, ranging from large textual segments to highly localized semantic units \cite{chen2024densexretrievalretrieval}.
+
+The choice of retrieval granularity can influence retrieval effectiveness and downstream task performance. Coarser retrieval units provide richer contextual information but may introduce irrelevant content, whereas finer-grained units offer more focused evidence at the cost of reduced contextual support \cite{chen2024densexretrievalretrieval}.
+
+To investigate these tradeoffs, Chen et al. systematically compared multiple retrieval granularities, including passage-level, sentence-level, and proposition-level retrieval. Their results show that the granularity of indexed knowledge units affects retrieval and downstream performance in the evaluated settings, with different tasks benefiting from different levels of information decomposition \cite{chen2024densexretrievalretrieval}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=1\textwidth]{figures/retrieval_granularity} 
+	\caption{Different retrieval granularities considered in dense retrieval systems. Adapted from \cite{chen2024densexretrievalretrieval}.} \label{fig:retrieval_granularity} 
+\end{figure}
+
+Figure~\ref{fig:retrieval_granularity} illustrates the main retrieval granularities investigated by Chen et al. Instead of indexing only complete passages, modern systems may retrieve individual sentences or even atomic propositions, enabling increasingly fine-grained access to knowledge \cite{chen2024densexretrievalretrieval}.
+
+
+\subsection{Passage-Level Retrieval} 
+
+Passage-level retrieval represents a widely adopted retrieval granularity in modern information retrieval systems. Under this approach, documents are divided into relatively large textual segments, commonly referred to as passages, which are subsequently indexed and used as the fundamental retrieval units \cite{chen2024densexretrievalretrieval}.
+
+The rationale behind passage-level retrieval is that larger textual units provide substantial contextual information. Instead of retrieving isolated sentences or atomic facts, the system retrieves broader sections of text containing multiple related ideas. This additional context can be valuable for downstream language models, as it provides richer semantic information and supporting evidence \cite{chen2024densexretrievalretrieval}.
+
+In many dense retrieval systems, passages are constructed by splitting documents into fixed-length textual segments. During retrieval, both the user query and the indexed passages are transformed into dense vector representations, and the most relevant passages are retrieved according to their semantic similarity to the query \cite{chen2024densexretrievalretrieval}.
+
+The main advantage of passage-level retrieval lies in its ability to preserve context. Since each retrieved unit contains multiple related statements, the downstream language model receives a broader view of the underlying information. This broader context may be useful when the information required by a downstream task is distributed across multiple statements.
+
+However, passage-level retrieval also presents important limitations. Larger retrieval units frequently contain information that is only partially relevant to the user query. As a consequence, irrelevant content may be introduced into the retrieved context, potentially increasing noise and reducing retrieval precision. Chen et al. identify this issue as one of the primary motivations for exploring finer retrieval granularities such as sentence-level and proposition-level retrieval \cite{chen2024densexretrievalretrieval}.
+
+
+\subsection{Sentence-Level Retrieval} 
+
+Sentence-level retrieval represents a finer-grained alternative to passage-level retrieval. Rather than indexing relatively large textual segments, the retrieval system treats individual sentences as the fundamental retrieval units \cite{chen2024densexretrievalretrieval}.
+
+Under this approach, each sentence is independently converted into a dense vector representation and stored within the retrieval index. Given a query, the retrieval system identifies the sentences whose embeddings are most semantically similar to the query embedding. As a result, retrieval focuses on highly localized pieces of information rather than broader contextual passages \cite{chen2024densexretrievalretrieval}.
+
+A potential advantage of sentence-level retrieval is the reduction of irrelevant information within each retrieval unit. Since sentences are smaller than passages, they may contain less unrelated content and allow retrieval to focus more directly on the information required by a query. However, a retrieved sentence may not contain the required evidence, and isolated sentences may omit contextual information contained in surrounding text. Retrieval effectiveness therefore depends both on unit granularity and on the alignment between the query and indexed representations \cite{chen2024densexretrievalretrieval}.
+
+Chen et al. demonstrate that sentence-level retrieval frequently represents an effective compromise between contextual richness and retrieval precision. Compared with passage-level retrieval, sentence-level indexing reduces noise while still preserving a meaningful amount of semantic information, making it a particularly attractive retrieval granularity for many dense retrieval applications \cite{chen2024densexretrievalretrieval}.
+
+The increasing interest in finer retrieval units naturally motivated the exploration of even more granular representations, leading to proposition-level retrieval, where individual factual statements become the primary retrieval units.
+
+\subsection{Proposition-Level Retrieval}
+
+Proposition-level retrieval further increases retrieval granularity by treating individual propositions as the fundamental retrieval units. Rather than retrieving complete passages or sentences, the system retrieves atomic factual statements that each express a single piece of information \cite{chen2024densexretrievalretrieval}.
+
+According to Chen et al., a proposition can be viewed as a self-contained semantic unit representing a distinct fact. Complex sentences often contain multiple propositions that may be independently relevant to different information needs. Consequently, decomposing text into propositions enables retrieval systems to operate on more focused knowledge units \cite{chen2024densexretrievalretrieval}.
+
+The proposition-level retrieval pipeline begins by transforming textual documents into collections of propositions through a propositionization process. Each proposition is subsequently embedded, indexed, and retrieved independently. As a result, the retrieval system can access specific facts directly rather than retrieving larger textual fragments containing additional contextual information \cite{chen2024densexretrievalretrieval}.
+
+The main advantage of proposition-level retrieval is its ability to reduce retrieval noise. Since each retrieved unit corresponds to a single factual statement, the amount of irrelevant information included within the retrieved context can be reduced. This property can improve retrieval precision and provide more focused evidence to downstream models \cite{chen2024densexretrievalretrieval}.
+
+However, proposition-level retrieval also introduces important challenges. By decomposing documents into highly localized knowledge units, contextual information that links multiple propositions together may be lost. Consequently, while proposition-level retrieval often increases factual precision, it may also reduce the availability of supporting contextual evidence required for complex reasoning tasks \cite{chen2024densexretrievalretrieval}.
+
+Chen et al. report that proposition-level retrieval improves performance across several of the retrieval and downstream tasks evaluated in their study, highlighting retrieval granularity as an important design variable in Retrieval-Augmented Generation systems \cite{chen2024densexretrievalretrieval}.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=0.65\textwidth]{figures/granularity_example} 
+	\caption{Example of passage-level, sentence-level, and proposition-level retrieval. The same information is represented with progressively finer retrieval units. Adapted from \cite{chen2024densexretrievalretrieval}.} 
+	\label{fig:granularity_example} 
+\end{figure}
+
+Figure~\ref{fig:granularity_example} illustrates the practical effect of retrieval granularity. Passage-level retrieval returns a larger textual fragment containing both relevant and irrelevant information. Sentence-level retrieval reduces the amount of unrelated content while preserving the complete sentence. Proposition-level retrieval further isolates the specific fact required to answer the query, providing the most focused retrieval unit among the considered alternatives \cite{chen2024densexretrievalretrieval}.
+
+\subsection{From Propositions to Biomedical Factoids} 
+
+The proposition-level retrieval paradigm introduced by Chen et al. is based on the idea that complex textual information can be decomposed into smaller semantic units, each representing a single self-contained fact \cite{chen2024densexretrievalretrieval}.
+
+In the biomedical domain, a similar perspective can be adopted by considering biomedical relations as atomic knowledge units. Rather than retrieving complete passages or sentences, retrieval can be performed directly on structured biomedical facts describing specific relationships between entities such as genes, diseases, proteins, drugs, or biomarkers.
+
+For example, the sentence 
+
+\begin{quote} 
+	``Mutations in BRCA1 are associated with ovarian cancer.'' 
+\end{quote}
+
+can be decomposed into a structured factoid describing the association between the gene \textit{BRCA1} and the disease \textit{ovarian cancer}. In this representation, the retrieval unit is no longer the sentence itself but the underlying biomedical relationship expressed by the sentence.
+
+Compared with sentence-level retrieval, biomedical factoids provide a more focused representation of knowledge. Irrelevant contextual information can be discarded while attempting to preserve the core semantic content required for downstream prediction and question-answering tasks. Consequently, factoid-based retrieval has the potential to reduce the amount of unrelated information supplied to a language model. However, this finer representation may also remove useful contextual information, and its effectiveness ultimately depends on whether the retrieved factoids contain all the components required by the downstream task.
+
+This observation motivates the investigation conducted in this thesis. Building upon the retrieval-granularity framework proposed by Chen et al., this work examines whether representing biomedical knowledge through factoid-level retrieval units provides advantages over sentence-level retrieval in Retrieval-Augmented Generation systems for Gene-Disease Association tasks \cite{chen2024densexretrievalretrieval}.
+
+
+
+
+

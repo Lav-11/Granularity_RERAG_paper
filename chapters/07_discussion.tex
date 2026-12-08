@@ -1,0 +1,73 @@
+\chapter{Discussion}
+
+This chapter interprets the empirical results reported in Chapter~6 and examines their broader implications for Retrieval-Augmented Generation in biomedical knowledge extraction. First, it analyzes the task-dependent trade-offs between sentence-level and factoid-level representations, explaining why finer retrieval granularity improves relation and disease prediction while increasing distractor sensitivity in gene prediction. Second, it discusses the interplay between parametric pretraining knowledge and retrieved context under low gold-triple recall. Third, it presents a qualitative error analysis based on representative failure patterns observed in the test predictions. Finally, it synthesizes practical design implications for biomedical RAG systems and outlines the main limitations and threats to validity of the study.
+
+\section{Task-Specific Analysis and Granularity Trade-offs}
+
+A central finding of this thesis is that knowledge granularity does not affect all Gene--Disease Association prediction tasks uniformly. Instead, sentence-level and factoid-level representations exhibit distinct strengths and failure modes depending on which component of the triple is being predicted.
+
+\subsection{Relation-Centric and Object-Centric Tasks: Impact of Noise and NA Records}
+
+In both Relation-Centric and Object-Centric evaluation, Factoid-RAG substantially outperforms Sentence-RAG across every sample size, achieving \(9.92\%\) versus \(2.61\%\) in relation classification and \(2.12\%\) versus \(0.84\%\) in disease prediction on the full test split (\(N = 4{,}908\)).
+
+This gap stems from two compounding factors identified in Chapters~3 and~6:
+
+\begin{enumerate}
+	\item \textbf{Presence of \texttt{NA} instances in the sentence repository}: whereas the factoid corpus is constructed exclusively from positive Gene--Disease Associations, the sentence corpus retains negative co-occurrence records labeled as \texttt{NA}. In Relation-Centric evaluation, retrieving a sentence in which a gene and disease co-occur without a positive semantic link, or retrieving an unrelated sentence (which accounts for \(66.3\%\) of Sentence-RAG rank-1 results), causes Llama~3~8B to abstain or emit non-canonical outputs, collapsing Relation-Centric accuracy from \(15.16\%\) (No-Context) down to \(2.61\%\). By contrast, every unit in the factoid index encodes an explicit positive relation (\texttt{genomic\_alterations}, \texttt{biomarker}, or \texttt{therapeutic}), providing structural cues that preserve \(9.92\%\) accuracy.
+	\item \textbf{Lexical clutter in full biomedical sentences}: in Object-Centric prediction, biomedical sentences frequently mention multiple genes, clinical phenotypes, and secondary conditions within the same sentence (as illustrated in Listing~\ref{lst:tbga_example}). When supplied as prompt context, these extraneous disease mentions act as lexical distractors. Factoid-RAG strips away surrounding clauses, isolating a single candidate disease per retrieved unit and more than doubling Object-Centric accuracy relative to Sentence-RAG (\(2.12\%\) versus \(0.84\%\)).
+\end{enumerate}
+
+\subsection{Subject-Centric Task: Distractor Sensitivity in Factoid Retrieval}
+
+In Subject-Centric gene prediction, the comparative advantage reverses: Sentence-RAG achieves \(8.05\%\) accuracy on the full test split, nearly doubling Factoid-RAG (\(4.07\%\)) and remaining much closer to the No-Context baseline (\(9.82\%\)).
+
+This reversal is directly explained by the retrieval diagnostics reported in Chapter~6. In Subject-Centric queries, the retrieval query consists of a broad relation label paired with a disease name (for example, \texttt{genomic\_alterations ovarian cancer}). Because major pathological conditions in TBGA (especially neoplasms and carcinomas) are associated with dozens of distinct genes in the training partition, the factoid retriever achieves an \(85.90\%\) any-component match rate at \(k = 1\) (matching the disease and/or relation) while recovering the exact gold gene in only \(0.30\%\) of queries. Consequently, Factoid-RAG presents the generator with a highly salient, authoritative-looking triple pairing the gold disease and relation with a competing gene symbol (occurring in \(3.00\%\) of queries at \(k = 1\) and up to \(9.30\%\) at \(k = 5\)), or with a closely related pathological condition. Under strict single-token output instructions, Llama~3~8B frequently copies the salient gene symbol from the retrieved factoid rather than relying on its parametric knowledge.
+
+Sentence-RAG suffers less from this copy-distractor effect in Subject-Centric evaluation for two reasons: first, \(60.70\%\) of its rank-1 retrieved sentences share no matching components with the query, prompting the model to fall back more often on internal parametric priors; second, full sentences embed gene mentions within complex syntactic contexts rather than presenting an isolated gene symbol directly adjacent to the target relation and disease.
+
+\subsection{Parametric Knowledge Versus Retrieval Augmentation}
+
+Across all three tasks, No-Context outperforms both Sentence-RAG and Factoid-RAG (\(9.28\%\) versus \(5.37\%\) and \(3.83\%\) overall on \(N = 4{,}908\)). This outcome highlights an important boundary condition for Retrieval-Augmented Generation in specialized domains: \emph{retrieval augmentation improves downstream generation only when retriever precision is sufficiently high to supply true supporting evidence more often than plausible distractors}.
+
+When the dense retriever fails to recover the exact gold triple (\(\mathrm{Gold\ Recall@1} \leq 0.30\%\)) and instead returns topically adjacent associations from the same biomedical neighborhood, supplying external context shifts the behavior of a zero-shot generator from parametric recall toward context-conditioned copying. In this regime, finer-grained factoids improve signal-to-noise ratio over full sentences when structural constraints are beneficial (Relation-Centric and Object-Centric tasks), but can amplify entity-copying errors when the retrieved triple matches the query relation and object while substituting a competing subject (Subject-Centric task).
+
+\section{Qualitative Error Analysis}
+
+To complement the aggregate quantitative metrics, a manual inspection of the qualitative prediction dumps generated across the test evaluations was conducted. Grouping erroneous predictions by failure pattern reveals four recurring error mechanisms across the evaluated configurations:
+
+\begin{enumerate}
+	\item \textbf{Context-induced distraction on parametric successes}: in numerous instances where No-Context produces the correct relation, disease, or gene from internal pretraining knowledge, supplying a top-ranked retrieved unit causes Llama~3~8B to abandon its correct parametric answer. In Subject-Centric evaluation, Factoid-RAG frequently retrieves a triple sharing the query disease and relation but associated with a different gene; conditioned on that factoid, the generator copies the retrieved distractor gene symbol rather than predicting the gold subject. Similarly, in Object-Centric evaluation, Sentence-RAG often retrieves a multi-entity biomedical sentence mentioning several secondary phenotypes, leading the generator to extract a non-target disease from the context.
+	\item \textbf{Abstention and non-canonical phrasing under irrelevant context}: in Relation-Centric evaluation, when Sentence-RAG retrieves an unrelated sentence or a negative co-occurrence record labeled as \texttt{NA}, the model frequently outputs hedged natural-language phrases (such as \emph{no direct relationship} or \emph{not specified}) rather than one of the three canonical TBGA categories. Because those expressions do not map to \texttt{genomic\_alterations}, \texttt{biomarker}, or \texttt{therapeutic}, they are scored as incorrect under canonical evaluation.
+	\item \textbf{Granularity and specificity mismatches in disease prediction}: Object-Centric evaluation exhibits the lowest canonical accuracy across all systems (\(2.85\%\) for No-Context, \(2.12\%\) for Factoid-RAG, and \(0.84\%\) for Sentence-RAG on \(N = 4{,}908\)). Qualitative inspection shows that many near-miss predictions identify the correct pathological family or organ system (for example, predicting a general carcinoma or syndrome rather than the exact TBGA disease subtype) without matching the canonical MeSH descriptor or its registered synonyms.
+	\item \textbf{Output formatting and parsing failures}: although strict single-token instructions and retry logic keep malformed outputs rare, occasional generations exceed the execution timeout or trigger degenerate-output checks (such as repetitive punctuation or verbose refusals), resulting in \texttt{PARSE\_ERROR} entries that are counted as incorrect across all metrics.
+\end{enumerate}
+
+\section{Design Implications for Biomedical RAG Systems}
+
+The comparative behavior of No-Context, Sentence-RAG, and Factoid-RAG offers three actionable lessons for designing Retrieval-Augmented Generation systems in specialized scientific domains:
+
+\begin{itemize}
+	\item \textbf{Decouple indexing granularity from prompt context}: structured factoids provide a markedly superior representation for dense indexing and similarity search compared to raw sentences, raising any-component entity alignment above \(85\%\) in entity-centric queries. However, presenting bare triples directly to the generator without surrounding textual justification can encourage blind entity copying when the retrieved triple is a wrong-target neighbor. Hybrid architectures that index at the factoid level for precise entity matching while supplying verified source sentences or confidence scores to the generator represent a promising middle ground.
+	\item \textbf{Enforce relevance gating and reranking before generation}: in high-precision biomedical tasks, passing unverified top-\(k\) dense retrieval hits directly into a zero-shot prompt degrades accuracy below the parametric baseline. Incorporating a cross-encoder reranker or an explicit abstention threshold (falling back to parametric inference when no candidate exceeds a minimum relevance score) is essential to prevent distractor-induced errors.
+	\item \textbf{Align retrieval depth with corpus precision}: contrary to open-domain question answering where larger context windows (\(k \geq 5\)) often improve recall, increasing \(k\) in sparse or noisy biomedical collections monotonically increases wrong-target exposure. Under low gold-triple recall, minimal retrieval depth (\(k = 1\)) limits context contamination.
+\end{itemize}
+
+\section{Limitations and Threats to Validity}
+
+The empirical findings of this thesis must be interpreted in light of several methodological and technical limitations that also point toward concrete directions for future work:
+
+\begin{itemize}
+	\item \textbf{General-purpose dense retriever without domain adaptation}: both retrieval pipelines encode queries and knowledge units using the unsupervised \texttt{facebook/contriever} checkpoint without fine-tuning on biomedical literature or Gene--Disease Associations, and compute similarity via raw inner product without vector normalization. Combined with short two-component retrieval queries, this limits complete gold-triple recovery (\(\mathrm{Gold\ Recall@1} \leq 0.30\%\)) and leaves the generator exposed to topically adjacent distractors.
+	\item \textbf{Asymmetric corpus composition regarding \texttt{NA} records}: as noted in Chapters~3 and~5, the sentence repository retains negative co-occurrence instances labeled as \texttt{NA}, whereas the factoid repository includes only positive associations. Consequently, the performance advantage of Factoid-RAG over Sentence-RAG in Relation-Centric and Object-Centric tasks reflects both finer knowledge granularity and the absence of \texttt{NA} noise in the factoid index, rather than granularity alone.
+	\item \textbf{Zero-shot generator sensitivity to noisy context}: Llama~3~8B is evaluated strictly in a zero-shot prompting regime without domain fine-tuning, explicit abstention training, or context-filtering mechanisms. In this setting, the generator tends to treat retrieved context as authoritative even when retrieved units lack the target association.
+	\item \textbf{Conservativeness of canonical and lexical evaluation}: while HGNC symbol resolution, relation synonym mapping, and MeSH synonym expansion substantially reduce false negatives relative to Exact Match, valid biomedical paraphrases or closely related clinical subtypes not covered by MeSH synonyms, or falling below the strict calibrated Jaro--Winkler thresholds (\(\tau^* \in [0.980, 0.995]\)), are still penalized as incorrect.
+	\item \textbf{Distant-supervision noise in the underlying benchmark}: because TBGA labels are derived automatically from DisGeNET via distant supervision \cite{marchesin2022tbga}, individual training and evaluation sentences may contain incomplete annotations or multiple co-occurring associations, bounding the maximum achievable accuracy of automated retrieval and generation pipelines.
+\end{itemize}
+
+
+
+
+
+
+
+

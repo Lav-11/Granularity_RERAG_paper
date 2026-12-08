@@ -1,0 +1,124 @@
+\chapter{Dataset}
+
+\section{Dataset Selection} 
+
+The experiments presented in this thesis are conducted using the TBGA dataset introduced by Marchesin and Silvello \cite{marchesin2022tbga,marchesin2022tbga_dataset}. As discussed in Chapter~2, TBGA represents one of the largest publicly available benchmarks for Gene--Disease Association extraction and contains biomedical relations generated through a distant-supervision procedure.
+
+The dataset was selected because it combines large-scale coverage of biomedical entities with structured Gene--Disease Association annotations. These characteristics make it suitable for constructing the retrieval collections and evaluation tasks used in this thesis.
+
+Rather than using TBGA directly as a retrieval collection, the dataset was transformed into multiple retrieval corpora corresponding to different retrieval granularities. These corpora constitute the basis of the Sentence-RAG and Factoid-RAG architectures investigated in this thesis.
+
+\section{Experimental Dataset} 
+
+Each TBGA instance is represented as a structured JSON record containing a biomedical sentence together with annotations describing the involved entities and their semantic relationship \cite{marchesin2022tbga,marchesin2022tbga_dataset}.
+
+Listing~\ref{lst:tbga_example} shows an example extracted from the dataset.
+
+\begin{lstlisting}[caption={Example TBGA record.}, label={lst:tbga_example}] 
+{ 
+	"text": "Eleven deleterious variants, six nonsense 
+	and five missense, were identified in seven genes:
+	four LCA-associated genes 
+	(CEP290, IQCB1, NMNAT1, and RPGRIP1), 
+	one gene responsible for 
+	syndromic LCA (ALMS1), and two IRDs-related genes 
+	(CTNNA1 and CYP4V2).", 
+	"relation": "genomic_alterations", 
+	"h": { 
+		"id": 80184, 
+		"name": "CEP290", 
+		"pos": [120, 6] 
+		}, 
+	"t": { 
+		"id": "C2931258", 
+		"name": "Amaurosis congenita of Leber, type 1", 
+		"pos": [98, 3] 
+	} 
+} 
+\end{lstlisting}
+
+In this example, the field \texttt{text} contains the biomedical sentence used as textual evidence, while the objects \texttt{h} and \texttt{t} represent the head and tail entities, corresponding respectively to the gene and disease mentions. Each entity object contains an identifier, a name, and positional information associated with the corresponding mention in the sentence. The field \texttt{relation} specifies the semantic category assigned to the Gene-Disease Association. In this case, the relation is labeled as \texttt{genomic\_alterations}, indicating an association between the gene \textit{CEP290} and the disease \textit{Amaurosis congenita of Leber, type 1} \cite{marchesin2022tbga,marchesin2022tbga_dataset}.
+
+The structured nature of TBGA makes it possible to construct retrieval collections at different levels of granularity while preserving the biomedical semantics encoded within the original annotations.
+
+\section{Retrieval Corpus Construction} 
+
+The TBGA dataset was not indexed directly as a single retrieval collection. Instead, its training partition was transformed into two separate retrieval corpora corresponding to different knowledge representations. Validation and test instances were excluded from the indexed collections and used only to construct evaluation queries. This separation prevents direct retrieval of records belonging to the evaluation partitions. The resulting retrieval spaces support the comparative evaluation of the Sentence-RAG and Factoid-RAG configurations.
+
+The first collection preserves the biomedical sentences contained in the TBGA training records, allowing retrieval at the sentence level. The second collection transforms positive Gene--Disease Associations into structured biomedical factoids, enabling retrieval using more localized knowledge units. These collections constitute the retrieval repositories employed throughout the experimental evaluation.
+
+\subsection{Sentence Corpus}
+
+Each sentence-level record preserves the biomedical sentence together with metadata describing the annotated gene, relation, and disease. It can therefore be represented as 
+
+\[ 
+(\text{Sentence}; \text{Gene}, \text{Relation}, \text{Disease}), 
+\] 
+
+where \(\text{Sentence}\) constitutes the textual unit embedded and indexed for retrieval, while \(\text{Gene}\), \(\text{Relation}\), and \(\text{Disease}\) provide the associated structured metadata.
+
+Retrieved sentence-level results therefore preserve the linguistic context surrounding the annotated gene-disease pair.
+
+Unlike the factoid corpus described in the following subsection, the sentence corpus retains all relation labels, including instances belonging to the \texttt{NA} category. Therefore, both positive associations and sentences annotated as not expressing a valid Gene-Disease Association remain available during sentence-level retrieval.
+
+\subsection{Factoid Corpus} 
+
+To investigate a finer retrieval granularity, a second retrieval collection was constructed by transforming positive Gene-Disease Associations into structured biomedical factoids.
+
+Starting from the TBGA training records, each instance associated with a positive relation category was converted into a structured retrieval unit composed of three elements: the gene name, the relation label, and the disease name. Formally, a biomedical factoid can be represented as
+
+\[ 
+\text{Factoid} = (\text{Gene}, \text{Relation}, \text{Disease}). 
+\]
+
+Unlike the sentence corpus, the factoid corpus does not preserve the original textual context. Instead, it retains the structured components used to represent the annotated Gene-Disease Association.
+
+Using the example shown in Listing~\ref{lst:tbga_example}, the corresponding factoid becomes 
+
+\[ 
+(\text{CEP290}, \texttt{genomic\_alterations}, \text{Amaurosis congenita of Leber, type 1}). 
+\]
+
+Only instances associated with positive biomedical relation categories were retained. Entries labeled as \texttt{NA} were excluded because they do not represent explicit Gene-Disease Associations. Consequently, every element in the factoid corpus expresses a positive biomedical relation.
+
+Compared with sentence-level retrieval units, factoids provide a more localized representation of biomedical knowledge. By removing textual information that is not part of the structured association, the factoid corpus follows a principle similar to proposition-level retrieval, in which indexed content is decomposed into focused knowledge units \cite{chen2024densexretrievalretrieval}. However, TBGA factoids are structured Gene-Relation-Disease triples rather than natural-language propositions. This transformation also removes linguistic and contextual evidence present in the original sentence.
+
+\section{Final Retrieval Collections} 
+
+The preprocessing pipeline produces two separate retrieval collections corresponding to different knowledge representations, as summarized in Table~\ref{tab:retrieval_collections}.
+
+\begin{table}[H] 
+	\centering 
+	\caption{Retrieval collections employed throughout the experiments.} 
+	\label{tab:retrieval_collections} 
+	\begin{tabular}{|l|l|l|} 
+		\hline 
+		Collection & Retrieval Unit & \texttt{NA} Instances \\ 
+		\hline 
+		Sentence Corpus & Complete biomedical sentence & Included \\ 
+		Factoid Corpus & Gene-Relation-Disease factoid & Excluded \\ 
+		\hline 
+	\end{tabular} 
+\end{table}
+
+As detailed in the preceding subsections, the two repositories differ both in contextual granularity and in relation composition: the sentence corpus preserves complete biomedical sentences including negative co-occurrences (\texttt{NA}), whereas the factoid corpus indexes compact Gene--Relation--Disease triples restricted to positive associations. Consequently, performance differences between Sentence-RAG and Factoid-RAG reflect the combined effect of retrieval granularity, surrounding linguistic context, and corpus composition.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

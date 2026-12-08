@@ -1,0 +1,278 @@
+\chapter{Experimental Results}
+
+This chapter presents the empirical findings obtained across the experimental evaluation. It first reports the validation-based configuration selection, examining how retrieval depth and acceptance thresholds affect validation performance. It then analyzes the internal behavior of the dense retrieval component in terms of gold triple coverage, partial component matching, and wrong-target exposure across retrieval ranks. Finally, the chapter presents the final evaluation results on the held-out TBGA test partition and assesses system stability across progressively larger evaluation subsets. A broader interpretation of task-specific trade-offs, qualitative failure modes, and methodological limitations is provided in Chapter~7.
+
+
+\section{Validation Results and Configuration Selection}
+
+Configuration selection was conducted exclusively on the first 1,000 positive instances of the TBGA validation partition following the two-stage procedure described in Chapter~5. Because No-Context does not rely on external retrieval, its validation score remains constant across retrieval depths and serves as a fixed reference baseline (\(\mathrm{TaskAwareScore} = 9.03\%\)). For Sentence-RAG and Factoid-RAG, candidate retrieval depths \(k \in \{1, 2, 3, 4, 5\}\) were evaluated across all three prediction tasks before calibrating the Object-Centric acceptance thresholds offline.
+
+\subsection{Retrieval-Depth Sensitivity}
+
+Figure~\ref{fig:val_task_aware_score} illustrates the variation of the task-aware validation score across candidate retrieval depths for Sentence-RAG and Factoid-RAG relative to the No-Context baseline, while Table~\ref{tab:val_depth_sensitivity} reports the underlying task-specific canonical accuracies for each evaluated value of \(k\).
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{figures/results/thesis_figure_1a_task_aware_score.png}
+	\caption{Validation task-aware score across candidate retrieval depths \(k \in \{1, 2, 3, 4, 5\}\) compared against the No-Context baseline.}
+	\label{fig:val_task_aware_score}
+\end{figure}
+
+Two clear empirical patterns emerge from the validation search:
+
+\begin{enumerate}
+	\item \textbf{Degradation with increasing retrieval depth}: both retrieval-augmented systems achieve their highest validation performance at \(k = 1\) and degrade as additional context units are appended to the prompt. Specifically, Factoid-RAG drops from \(5.73\%\) at \(k = 1\) to \(4.13\%\) at \(k = 2\), briefly recovers to \(4.53\%\) at \(k = 3\), and settles at \(3.90\%\) for \(k = 4\) and \(k = 5\) (an overall decrease of \(1.83\) percentage points). Sentence-RAG follows an analogous downward trajectory, declining from \(3.93\%\) at \(k = 1\) to \(2.90\%\) at \(k = 2\), \(2.83\%\) at \(k = 3\), and \(2.63\%\)--\(2.67\%\) at \(k = 4\) and \(k = 5\) (a reduction of \(1.27\) percentage points).
+	\item \textbf{Consistent advantage of factoids over full sentences}: across every evaluated depth \(k \in \{1, 2, 3, 4, 5\}\), Factoid-RAG outperforms Sentence-RAG in overall task-aware score, maintaining a margin of \(+1.80\) percentage points at \(k = 1\) (\(5.73\%\) versus \(3.93\%\)) and remaining ahead at \(k = 5\) (\(3.90\%\) versus \(2.67\%\)). At the task level, this gain is driven primarily by Relation-Centric prediction, where Factoid-RAG reaches \(10.20\%\) at \(k = 1\) compared to \(3.10\%\) for Sentence-RAG.
+\end{enumerate}
+
+Despite outperforming Sentence-RAG, neither retrieval-augmented pipeline surpasses the No-Context baseline (\(9.03\%\)) at any retrieval depth on the validation subset. Because \(k = 1\) maximizes the task-aware validation score for both Sentence-RAG and Factoid-RAG without requiring tie-breaking, \(k^* = 1\) is selected as the optimal retrieval depth for both systems.
+
+\begin{table}[H]
+	\centering
+	\caption{Validation canonical accuracies (\%) and task-aware score across candidate retrieval depths \(k \in \{1, 2, 3, 4, 5\}\) on \(N = 1{,}000\) positive instances.}
+	\label{tab:val_depth_sensitivity}
+	\begin{tabular}{|l|c|c|c|c|c|}
+		\hline
+		System & \(k\) & Relation Acc. & Object Acc. & Subject Acc. & Task-Aware Score \\
+		\hline
+		No-Context & --- & 15.50 & 3.30 & 8.30 & \textbf{9.03} \\
+		\hline
+		Sentence-RAG & 1 & 3.10 & 1.20 & 7.50 & \textbf{3.93} \\
+		Sentence-RAG & 2 & 1.20 & 1.50 & 6.00 & 2.90 \\
+		Sentence-RAG & 3 & 1.00 & 1.50 & 6.00 & 2.83 \\
+		Sentence-RAG & 4 & 0.70 & 1.60 & 5.60 & 2.63 \\
+		Sentence-RAG & 5 & 0.60 & 1.70 & 5.70 & 2.67 \\
+		\hline
+		Factoid-RAG & 1 & 10.20 & 1.70 & 5.30 & \textbf{5.73} \\
+		Factoid-RAG & 2 & 7.20 & 1.30 & 3.90 & 4.13 \\
+		Factoid-RAG & 3 & 9.70 & 1.00 & 2.90 & 4.53 \\
+		Factoid-RAG & 4 & 7.80 & 1.00 & 2.90 & 3.90 \\
+		Factoid-RAG & 5 & 9.20 & 0.60 & 1.90 & 3.90 \\
+		\hline
+	\end{tabular}
+\end{table}
+
+
+\subsection{Object-Centric Threshold Calibration and Selected Hyperparameters}
+
+Following retrieval-depth evaluation, the fuzzy Semantic Match Score threshold \(\tau\) for Object-Centric predictions was calibrated offline over the 25-point Jaro--Winkler grid \(\mathcal{T} \subset [0.80, 1.00]\). Across all three systems, lower thresholds admit non-synonymous disease strings that share lexical prefixes with the gold target, generating false positives without increasing recall. For instance, at \(\tau = 0.80\), fuzzy matching produces \(65\) false positives for No-Context (\(\mathrm{Precision} = 0.337\), \(F_1 = 0.504\)), \(47\) false positives for Factoid-RAG at \(k = 1\) (\(\mathrm{Precision} = 0.266\), \(F_1 = 0.420\)), and \(28\) false positives for Sentence-RAG at \(k = 1\) (\(\mathrm{Precision} = 0.300\), \(F_1 = 0.462\)).
+
+As \(\tau\) increases toward \(1.00\), false positives drop monotonically until reaching zero in the upper region of the grid, where all accepted predictions correspond to exact or MeSH-synonym canonical matches (\(FP = 0\), \(FN = 0\), \(\mathrm{Precision} = 1.000\), \(\mathrm{Recall} = 1.000\), and \(F_1 = 1.000\)). Applying the deterministic tie-breaking rule—which selects the lowest threshold \(\tau\) achieving maximum \(F_1\), precision, and calibration accuracy—yields \(\tau^*_{\mathrm{NC}} = 0.985\) for No-Context, \(\tau^*_{\mathrm{SR}} = 0.995\) for Sentence-RAG (\(k^* = 1\)), and \(\tau^*_{\mathrm{FR}} = 0.980\) for Factoid-RAG (\(k^* = 1\)).
+
+Table~\ref{tab:val_selected_configs} summarizes the locked validation configurations alongside their confusion-matrix calibration counts and descriptive validation metrics.
+
+\begin{table}[H]
+	\centering
+	\small
+	\setlength{\tabcolsep}{4.5pt}
+	\caption{Validation-selected hyperparameters and summary metrics on \(N = 1{,}000\) positive validation instances.}
+	\label{tab:val_selected_configs}
+	\begin{tabular}{|l|c|c|c|c|c|c|c|}
+		\hline
+		System & \(k^*\) & \(\tau^*\) & \(TP/FP/FN/TN\) & Cal. \(F_1\) & Mean EM & Mean JW & Overall \\
+		\hline
+		No-Context & --- & 0.985 & \(33/0/0/967\) & 1.000 & 3.20\% & 0.480 & \textbf{9.03\%} \\
+		Sentence-RAG & 1 & 0.995 & \(12/0/0/988\) & 1.000 & 2.43\% & 0.443 & 3.93\% \\
+		Factoid-RAG & 1 & 0.980 & \(17/0/0/983\) & 1.000 & 2.10\% & 0.453 & 5.73\% \\
+		\hline
+	\end{tabular}
+\end{table}
+
+
+\section{Retrieval Evidence Analysis}
+
+To explain why retrieval augmentation underperforms No-Context and why performance degrades as \(k\) increases, the retrieved units collected during validation (\(N = 1{,}000\)) were classified into the eight mutually exclusive component-matching patterns defined in Chapter~4.
+
+\subsection{Gold Triple Coverage and Component Matching}
+
+Table~\ref{tab:retrieval_evidence_summary} summarizes the diagnostic retrieval metrics across tasks for \(k = 1\) (the validation-selected depth) and \(k = 5\) (the maximum evaluated depth). The analysis reveals a fundamental discrepancy between partial entity alignment and complete gold-triple recovery.
+
+\begin{table}[H]
+	\centering
+	\small
+	\setlength{\tabcolsep}{4.5pt}
+	\caption{Retrieval evidence diagnostics (\%) on the validation subset (\(N = 1{,}000\)) at \(k = 1\) and \(k = 5\).}
+	\label{tab:retrieval_evidence_summary}
+	\begin{tabular}{|l|l|c|c|c|c|}
+		\hline
+		System & Task & \(k\) & Gold Recall@\(k\) & Any-Component Match & Wrong-Target Rate \\
+		\hline
+		Sentence-RAG & Relation-Centric & 1 & 0.00 & 33.70 & 0.00 \\
+		Sentence-RAG & Relation-Centric & 5 & 0.10 & 30.91 & 0.00 \\
+		Sentence-RAG & Object-Centric & 1 & 0.00 & 41.10 & 0.30 \\
+		Sentence-RAG & Object-Centric & 5 & 0.00 & 34.74 & 1.80 \\
+		Sentence-RAG & Subject-Centric & 1 & 0.00 & 39.30 & 0.00 \\
+		Sentence-RAG & Subject-Centric & 5 & 0.00 & 32.13 & 0.40 \\
+		\hline
+		Factoid-RAG & Relation-Centric & 1 & 0.10 & 35.20 & 0.00 \\
+		Factoid-RAG & Relation-Centric & 5 & 0.30 & 38.28 & 0.00 \\
+		Factoid-RAG & Object-Centric & 1 & 0.00 & 94.40 & 3.00 \\
+		Factoid-RAG & Object-Centric & 5 & 0.00 & 91.74 & 8.30 \\
+		Factoid-RAG & Subject-Centric & 1 & 0.30 & 85.90 & 3.00 \\
+		Factoid-RAG & Subject-Centric & 5 & 0.30 & 86.08 & 9.30 \\
+		\hline
+	\end{tabular}
+\end{table}
+
+Two structural findings stand out from Table~\ref{tab:retrieval_evidence_summary}:
+
+\begin{enumerate}
+	\item \textbf{Near-zero complete gold coverage}: across all tasks and retrieval depths, \(\mathrm{Gold\ Recall@}k\) remains virtually zero (\(0.00\%\) in Object-Centric prediction for both systems, and at most \(0.10\%\)--\(0.30\%\) in Relation-Centric and Subject-Centric tasks). Consequently, in more than \(99.7\%\) of validation queries, the top-\(k\) retrieved units do not contain the complete gold triple \(\mathrm{SRO}\) required to answer the question directly from external evidence.
+	\item \textbf{Sharp contrast in entity alignment between factoids and sentences}: despite low complete triple recall, Factoid-RAG exhibits substantially higher partial component alignment than Sentence-RAG. In Object-Centric and Subject-Centric tasks at \(k = 1\), \(94.40\%\) and \(85.90\%\) of factoids retrieved by Factoid-RAG match at least one gold component (typically the known gene or disease entity), whereas Sentence-RAG achieves only \(41.10\%\) and \(39.30\%\) any-component match rates, leaving roughly \(59\%\)--\(66\%\) of retrieved sentences completely unrelated to the query entities.
+\end{enumerate}
+
+This gap reflects both representation granularity and corpus composition: compact \(\texttt{<gene> <relation> <disease>}\) strings align more closely with short entity-relation queries in the Contriever embedding space than long biomedical sentences diluted by surrounding clauses and negative \(\texttt{NA}\) co-occurrences.
+
+\subsection{Wrong-Target Exposure and Rank-by-Rank Composition}
+
+While higher partial entity alignment enables Factoid-RAG to retrieve topically related associations, it also exposes the generator to \emph{wrong-target evidence}—retrieved units that match both known query components but pair them with an incorrect target entity (\(\mathrm{SR\_}\) in Object-Centric evaluation and \(\mathrm{\_RO}\) in Subject-Centric evaluation).
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{figures/results/thesis_figure_1b_object_wrong_target.png}
+	\caption{Proportion of validation queries exposed to at least one wrong-target candidate (\(\mathrm{SR\_}\)) in Object-Centric evaluation across retrieval depths \(k \in \{1, 2, 3, 4, 5\}\).}
+	\label{fig:val_wrong_target}
+\end{figure}
+
+As shown in Figure~\ref{fig:val_wrong_target} for Object-Centric evaluation, the proportion of queries exposed to at least one wrong-target candidate grows steadily with \(k\). For Factoid-RAG, wrong-target exposure rises from \(3.00\%\) at \(k = 1\) to \(5.70\%\) at \(k = 2\), \(6.40\%\) at \(k = 3\), \(7.90\%\) at \(k = 4\), and \(8.30\%\) at \(k = 5\). An even steeper increase occurs in Subject-Centric evaluation, where Factoid-RAG wrong-target exposure (\(\mathrm{\_RO}\)) climbs from \(3.00\%\) at \(k = 1\) to \(9.30\%\) at \(k = 5\). Sentence-RAG exhibits lower absolute wrong-target rates (\(0.30\%\) to \(1.80\%\) in Object-Centric; \(0.00\%\) to \(0.40\%\) in Subject-Centric) primarily because most of its retrieved sentences fail to match the known input pair altogether.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{figures/results/thesis_figure_2_object_evidence_by_rank.png}
+	\caption{Rank-by-rank composition of retrieved evidence (ranks 1 to 5) for Sentence-RAG and Factoid-RAG in Object-Centric validation.}
+	\label{fig:val_evidence_by_rank}
+\end{figure}
+
+Figure~\ref{fig:val_evidence_by_rank} further clarifies this behavior by breaking down evidence composition across individual retrieval positions (ranks 1 through 5) in Object-Centric evaluation. In Sentence-RAG, completely unrelated sentences dominate every rank, rising from \(58.9\%\) at rank~1 to \(71.3\%\) at rank~5. In Factoid-RAG, partial-component matches (predominantly \(\mathrm{S\_\_}\), matching the query gene but a different relation and disease) account for \(84.0\%\)--\(91.4\%\) of candidates across ranks, while unrelated items remain below \(12.2\%\) and wrong-target triples (\(\mathrm{SR\_}\)) contribute an additional \(2.5\%\)--\(3.0\%\) at every rank.
+
+Together, Figures~\ref{fig:val_wrong_target} and~\ref{fig:val_evidence_by_rank} directly explain why \(k^* = 1\) is optimal for both RAG systems: because complete gold evidence is almost never recovered, expanding the context window beyond the top-ranked candidate adds either unrelated noise (in Sentence-RAG) or plausible wrong-target associations (in Factoid-RAG) that distract Llama~3~8B during generation.
+
+
+
+
+\section{Test Evaluation Results}
+
+Using the hyperparameters locked on the validation split (\(k^* = 1\) for both Sentence-RAG and Factoid-RAG, and Object-Centric acceptance thresholds \(\tau^*_{\mathrm{NC}} = 0.985\), \(\tau^*_{\mathrm{SR}} = 0.995\), and \(\tau^*_{\mathrm{FR}} = 0.980\)), all three configurations were evaluated on the held-out TBGA test partition. This section first examines overall and task-level performance on the complete filtered positive test set (\(N = 4{,}908\)) and then evaluates generalization from validation to test.
+
+\subsection{Overall Performance on the Full Positive Test Set}
+
+Table~\ref{tab:full_test_results} reports the complete quantitative results achieved on the full positive test split (\(N = 4{,}908\)), including canonical reference accuracy, Exact Match (EM), mean Jaro--Winkler similarity, Object-Centric calibration metrics, and the overall task-aware score, while Figure~\ref{fig:test_accuracy_by_task} compares canonical accuracies across systems and tasks.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{figures/results/5000/test_figure_1_accuracy_by_task.png}
+	\caption{Final canonical accuracy across Relation-Centric, Object-Centric, and Subject-Centric tasks and overall task-aware score on the full positive test set (\(N = 4{,}908\)).}
+	\label{fig:test_accuracy_by_task}
+\end{figure}
+
+Three key empirical findings emerge from the full test evaluation:
+
+\begin{enumerate}
+	\item \textbf{Clear separation in overall task-aware score}: No-Context achieves the highest overall performance with a task-aware score of \(9.28\%\), outperforming Factoid-RAG (\(5.37\%\)) by \(+3.91\) percentage points and Sentence-RAG (\(3.83\%\)) by \(+5.45\) percentage points. Between the two retrieval-augmented configurations, Factoid-RAG surpasses Sentence-RAG by \(+1.54\) percentage points overall, representing a \(40.2\%\) relative improvement over sentence-level retrieval.
+	\item \textbf{Divergent task-level rankings across granularities}: while No-Context leads across all three individual tasks (\(15.16\%\) in Relation-Centric, \(2.85\%\) in Object-Centric, and \(9.82\%\) in Subject-Centric), the relative ordering between Factoid-RAG and Sentence-RAG reverses depending on the prediction target. Factoid-RAG substantially outperforms Sentence-RAG in Relation-Centric (\(9.92\%\) versus \(2.61\%\)) and Object-Centric (\(2.12\%\) versus \(0.84\%\)) tasks, whereas Sentence-RAG achieves nearly double the accuracy of Factoid-RAG in Subject-Centric gene prediction (\(8.05\%\) versus \(4.07\%\)).
+	\item \textbf{Role of canonical normalization and threshold calibration}: Exact Match is \(0.00\%\) in Relation-Centric prediction across all systems because Llama~3~8B generates natural-language relation expressions (such as \emph{associated with}) that map to canonical TBGA labels only after synonym normalization. Conversely, in Subject-Centric prediction, Exact Match (\(9.39\%\), \(7.50\%\), and \(3.79\%\)) closely tracks canonical HGNC accuracy (\(9.82\%\), \(8.05\%\), and \(4.07\%\)). For Object-Centric threshold calibration, the validation-selected thresholds preserve high precision and recall on the unseen test split, yielding calibration F1-scores of \(0.996\) for No-Context (\(TP = 140, FP = 1\)), \(1.000\) for Sentence-RAG (\(TP = 41, FP = 0\)), and \(0.972\) for Factoid-RAG (\(TP = 104, FP = 6\)).
+\end{enumerate}
+
+\begin{table}[H]
+	\centering
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\caption{Quantitative performance on the full positive TBGA test partition (\(N = 4{,}908\)). Canonical accuracy is the primary metric for individual tasks; Overall reports the unweighted mean task-aware score.}
+	\label{tab:full_test_results}
+	\begin{tabular}{|l|l|c|c|c|c|c|}
+		\hline
+		System & Task & Canonical Acc. & Exact Match & Mean JW & Calib. \(F_1\) & Overall \\
+		\hline
+		No-Context & Relation-Centric & 15.16\% & 0.00\% & 0.745 & --- & --- \\
+		No-Context & Object-Centric & 2.85\% & 1.37\% & 0.606 & 0.996 & --- \\
+		No-Context & Subject-Centric & 9.82\% & 9.39\% & 0.098 & --- & --- \\
+		No-Context & \textbf{Overall} & --- & --- & --- & --- & \textbf{9.28\%} \\
+		\hline
+		Sentence-RAG & Relation-Centric & 2.61\% & 0.00\% & 0.668 & --- & --- \\
+		Sentence-RAG & Object-Centric & 0.84\% & 0.29\% & 0.574 & 1.000 & --- \\
+		Sentence-RAG & Subject-Centric & 8.05\% & 7.50\% & 0.080 & --- & --- \\
+		Sentence-RAG & \textbf{Overall} & --- & --- & --- & --- & \textbf{3.83\%} \\
+		\hline
+		Factoid-RAG & Relation-Centric & 9.92\% & 0.08\% & 0.708 & --- & --- \\
+		Factoid-RAG & Object-Centric & 2.12\% & 0.77\% & 0.587 & 0.972 & --- \\
+		Factoid-RAG & Subject-Centric & 4.07\% & 3.79\% & 0.041 & --- & --- \\
+		Factoid-RAG & \textbf{Overall} & --- & --- & --- & --- & \textbf{5.37\%} \\
+		\hline
+	\end{tabular}
+\end{table}
+
+\subsection{Validation-to-Test Generalization}
+
+Figure~\ref{fig:val_vs_test} contrasts the overall task-aware scores obtained on the validation subset (\(N = 1{,}000\)) against those measured on the full positive test set (\(N = 4{,}908\)).
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=1\textwidth]{figures/results/5000/test_figure_2_validation_vs_test.png}
+	\caption{Comparison of overall task-aware scores between the validation subset (\(N = 1{,}000\)) and the full positive test set (\(N = 4{,}908\)).}
+	\label{fig:val_vs_test}
+\end{figure}
+
+The comparison confirms that the relative ranking established during configuration selection generalizes consistently to unseen test data:
+
+\begin{itemize}
+	\item \textbf{No-Context} shifts slightly from \(9.03\%\) on validation to \(9.28\%\) on test (\(+0.25\) percentage points);
+	\item \textbf{Factoid-RAG} moves from \(5.73\%\) on validation to \(5.37\%\) on test (\(-0.36\) percentage points);
+	\item \textbf{Sentence-RAG} moves from \(3.93\%\) on validation to \(3.83\%\) on test (\(-0.10\) percentage points).
+\end{itemize}
+
+All variations between validation and test remain within \(0.36\) percentage points, demonstrating that the validation-selected hyperparameters do not suffer from overfitting and that the comparative conclusions hold reliably across independent dataset partitions.
+
+
+\section{Stability Across Progressive Sample Sizes}
+
+To verify that the observed performance differences are not artifacts of small sample variance, all three systems were evaluated across the three nested positive test subsets defined in Chapter~5: \(N = 1{,}000\), \(N = 3{,}000\), and the complete filtered test split of \(N = 4{,}908\) instances. Table~\ref{tab:progressive_stability} summarizes task-level canonical accuracies and overall task-aware scores across these progressively larger evaluation windows.
+
+\begin{table}[H]
+	\centering
+	\small
+	\setlength{\tabcolsep}{4.5pt}
+	\caption{System stability across nested positive test subsets (\(N = 1{,}000\), \(N = 3{,}000\), and \(N = 4{,}908\)). All values are reported as percentages.}
+	\label{tab:progressive_stability}
+	\begin{tabular}{|l|c|c|c|c|c|}
+		\hline
+		System & Sample Size (\(N\)) & Relation Acc. & Object Acc. & Subject Acc. & Overall Score \\
+		\hline
+		No-Context & 1,000 & 15.90 & 2.60 & 9.30 & \textbf{9.27} \\
+		No-Context & 3,000 & 15.80 & 3.17 & 9.67 & \textbf{9.54} \\
+		No-Context & 4,908 & 15.16 & 2.85 & 9.82 & \textbf{9.28} \\
+		\hline
+		Sentence-RAG & 1,000 & 3.30 & 1.00 & 8.30 & \textbf{4.20} \\
+		Sentence-RAG & 3,000 & 2.77 & 1.10 & 8.13 & \textbf{4.00} \\
+		Sentence-RAG & 4,908 & 2.61 & 0.84 & 8.05 & \textbf{3.83} \\
+		\hline
+		Factoid-RAG & 1,000 & 10.80 & 1.70 & 4.00 & \textbf{5.50} \\
+		Factoid-RAG & 3,000 & 11.27 & 1.97 & 3.73 & \textbf{5.66} \\
+		Factoid-RAG & 4,908 & 9.92 & 2.12 & 4.07 & \textbf{5.37} \\
+		\hline
+	\end{tabular}
+\end{table}
+
+The progressive evaluation demonstrates high metric stability as sample coverage expands nearly fivefold:
+
+\begin{itemize}
+	\item \textbf{Strict rank invariance}: across all three sample sizes, the overall ranking remains unchanged (\(\text{No-Context} > \text{Factoid-RAG} > \text{Sentence-RAG}\)), and every task-level ordering between the two retrieval-augmented pipelines is preserved at every step.
+	\item \textbf{Bounded metric variance}: No-Context fluctuates within a narrow band of \(0.27\) percentage points in overall score (\(9.27\%\) at \(N = 1{,}000\), \(9.54\%\) at \(N = 3{,}000\), and \(9.28\%\) at \(N = 4{,}908\)). Similarly, Factoid-RAG varies by at most \(0.29\) percentage points (\(5.50\% \rightarrow 5.66\% \rightarrow 5.37\%\)), while Sentence-RAG exhibits a gradual decline of \(0.37\) percentage points (\(4.20\% \rightarrow 4.00\% \rightarrow 3.83\%\)).
+	\item \textbf{Stabilization of Object-Centric calibration}: as the number of positive test instances grows, Object-Centric threshold calibration converges smoothly, with No-Context moving from \(F_1 = 0.963\) (\(N = 1{,}000\)) to \(0.996\) (\(N = 4{,}908\)) and Factoid-RAG remaining consistently high (\(0.971 \rightarrow 0.952 \rightarrow 0.972\)).
+\end{itemize}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

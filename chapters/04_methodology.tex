@@ -1,0 +1,396 @@
+\chapter{Methodology} 
+
+This chapter describes the retrieval and generation framework developed for the experimental evaluation. The objective of this work is to investigate how retrieval granularity influences the performance of Retrieval-Augmented Generation systems in the biomedical domain.
+
+Starting from the retrieval corpora introduced in Chapter~3, two retrieval-augmented pipelines were developed and compared. The first pipeline, referred to as Sentence-RAG, operates on complete biomedical sentences, whereas the second pipeline, Factoid-RAG, retrieves structured biomedical factoids representing localized Gene-Disease Associations.
+
+In addition, a No-Context baseline was implemented to assess the contribution of external retrieval by comparing retrieval-augmented generation against direct language model inference.
+
+\section{System Overview} 
+
+Figure~\ref{fig:system_overview} illustrates the overall architecture adopted in this work.
+
+\begin{figure}[H] 
+	\centering 
+	\includegraphics[width=\textwidth]{figures/system_overview}
+	\caption{Overview of the proposed retrieval-augmented generation framework.} 
+	\label{fig:system_overview} 
+\end{figure}
+
+The proposed framework consists of four main stages: dataset preparation, embedding and indexing, retrieval, and response generation. First, the training partition of the TBGA dataset \cite{marchesin2022tbga,marchesin2022tbga_dataset} is transformed into sentence-level and factoid-level retrieval corpora, while validation and test instances are kept separate for evaluation. The resulting retrieval collections are subsequently converted into dense vector representations using Contriever \cite{izacard2022unsuperviseddenseinformationretrieval} and indexed using FAISS \cite{johnson2017billionscalesimilaritysearchgpus}.
+
+At inference time, in the retrieval-augmented configurations, an evaluation query is processed by the retriever, which performs similarity search over the indexed knowledge repository and returns the top-\(k\) retrieval units according to inner-product similarity. The retrieved context is then incorporated into the prompt supplied to the language model. The No-Context configuration bypasses the retrieval stage.
+
+Finally, Llama~3 \cite{grattafiori2024llama3herdmodels} generates the answer conditioned on the evaluation question and, in the retrieval-augmented configurations, on the retrieved biomedical knowledge.
+
+\section{Embedding and Indexing} 
+
+\subsection{Contriever Embeddings} 
+
+Both retrieval collections were transformed into dense vector representations using Contriever \cite{izacard2022unsuperviseddenseinformationretrieval}, an unsupervised dense retrieval model based on contrastive learning.
+
+Contriever encodes textual inputs into a shared embedding space in which semantically related units are intended to be represented by nearby vectors. Unlike lexical retrieval methods based primarily on term matching, dense retrieval can retrieve related information even when queries and indexed units use different lexical forms \cite{izacard2022unsuperviseddenseinformationretrieval}.
+
+The model follows a bi-encoder architecture in which queries and retrieval units are encoded independently using the same Transformer encoder. Similarity is computed through the inner product of the resulting embedding vectors. This design allows the retrieval corpus to be embedded and indexed before evaluation, while only the retrieval query must be encoded at inference time \cite{izacard2022unsuperviseddenseinformationretrieval}.
+
+The same embedding model was applied to both retrieval collections. Complete biomedical sentences were encoded for Sentence-RAG, whereas structured biomedical factoids were encoded for Factoid-RAG. Using a shared representation model controls for differences in the embedding architecture and supports a consistent comparison between the two retrieval strategies.
+
+The two corpora nevertheless differ in contextual content and relation composition, as described in Chapter~3. Therefore, differences between Sentence-RAG and Factoid-RAG are interpreted as differences between the complete retrieval configurations rather than as the isolated causal effect of granularity alone. The exact Contriever implementation and embedding settings are reported in Chapter~5.
+
+\subsection{FAISS Vector Indexes}
+
+After embedding generation, the sentence-level and factoid-level vector representations were stored in two separate FAISS indexes \cite{johnson2017billionscalesimilaritysearchgpus}. Each index associates the embedding vectors with the metadata required to reconstruct the corresponding retrieval units.
+
+At inference time, the structured retrieval query is encoded using the same representation model employed during corpus indexing. Its embedding is compared with the vectors contained in the relevant index, and the most similar retrieval units are selected according to inner-product similarity.
+
+Retrieved candidates are deduplicated according to their textual representation while preserving their similarity-based ranking. The first \(k\) unique units are subsequently passed to the generation stage. The exact FAISS index type, candidate oversampling rule, and deduplication settings are reported in Chapter~5.
+
+\section{Query Processing} 
+
+Before retrieval can be performed, each evaluation instance must be transformed into a natural-language question and subsequently into a representation suitable for semantic search. Since the retrieval collections are organized around biomedical entities and relations, directly encoding the complete question may introduce linguistic elements that are not essential to the target association.
+
+The query-processing procedure therefore identifies the known components of the Gene-Relation-Disease triple and constructs a compact retrieval query from them.
+
+The procedure consists of three main stages: 
+
+\begin{enumerate} 
+	\item evaluation question generation; 
+	\item triple extraction; 
+	\item retrieval query construction. 
+\end{enumerate}
+
+The resulting textual retrieval query is encoded using Contriever and used to retrieve the most relevant units from the appropriate knowledge repository.
+
+\subsection{Question Generation} 
+
+Evaluation questions were generated automatically from positive TBGA instances \cite{marchesin2022tbga,marchesin2022tbga_dataset} using task-specific natural-language templates. Each template contains the two known components of the corresponding Gene--Relation--Disease triple and omits the component that constitutes the prediction target.
+
+Relation-Centric questions contain the gene and disease names, Object-Centric questions contain the gene and relation, and Subject-Centric questions contain the relation and disease. This procedure produces three complementary question-answering tasks from the same structured biomedical association.
+
+Multiple templates were used to introduce controlled linguistic variation while preserving the same underlying information requirement. The exact number of templates, the template-selection procedure, and the random seed are reported in Chapter~5.
+
+\subsection{Triple Extraction} 
+
+The retrieval process is guided by a structured representation of the information contained in the input query. Rather than performing retrieval directly from the original natural-language question, the system attempts to identify the biomedical entities and relations explicitly mentioned in the query and represent them as a Gene-Relation-Disease triple.
+
+Formally, the extracted representation can be described as 
+
+\[ 
+(\text{Gene}, \text{Relation}, \text{Disease}). 
+\]
+
+The extracted triple serves as an intermediate representation between the evaluation question and the retrieval stage. Depending on the retrieval task, one of the three components is intentionally missing and corresponds to the information that the system must predict.
+
+For example, consider the query 
+
+\begin{quote} 
+	\textit{What is the relationship between CEP290 and Amaurosis congenita of Leber, type 1?} 
+\end{quote}
+
+In this case, the system identifies the gene entity \texttt{CEP290} and the disease entity \textit{Amaurosis congenita of Leber, type 1}, while the relation remains unknown. The resulting representation can therefore be expressed as
+
+\[ 
+(\text{CEP290}, ?, \text{Amaurosis congenita of Leber, type 1}). 
+\]
+
+To perform this extraction, a hybrid strategy combining dictionary-based matching and Large Language Model assistance was adopted.
+
+Gene identification relies on resources provided by the HUGO Gene Nomenclature Committee (HGNC) \cite{hgnc}. Gene symbols and aliases are normalized before matching in order to handle lexical variations and alternative naming conventions. Disease identification is performed using Medical Subject Headings (MeSH) terminology resources \cite{mesh}, allowing the system to recognize disease names and known synonyms.
+
+Dictionary-based extraction is executed first because it provides deterministic matches for biomedical entities. However, natural-language queries may contain paraphrases, uncommon formulations, or mentions that cannot be resolved through direct dictionary lookup. In such situations, the system employs Llama~3 as a fallback extraction mechanism.
+
+The language model is invoked only when one or more components of the target triple cannot be identified through dictionary matching. This design reduces dependence on generative inference while providing a fallback for questions that cannot be fully processed through direct dictionary lookup.
+
+In addition to the extracted entities, the system records the origin of each component, distinguishing whether it was obtained through dictionary matching or language-model inference. This information is retained for debugging and qualitative analysis purposes during the experimental evaluation.
+
+\subsection{Retrieval Query Construction}
+
+Once the biomedical triple has been extracted, the system generates a retrieval-oriented representation that is subsequently used during semantic search. The retrieval query contains only the biomedical components that are relevant to the target prediction task. 
+
+By reducing the query to its essential biomedical information, retrieval can focus directly on the entities and relations that characterize the Gene--Disease Association of interest.
+
+The construction strategy depends on the evaluation task being performed. The experimental framework considers three different prediction scenarios:
+
+\begin{itemize} 
+	\item \textbf{Relation-Centric}: the relation is unknown and must be predicted from a gene-disease pair; 
+	\item \textbf{Subject-Centric}: the gene is unknown and must be predicted from a disease-relation pair; 
+	\item \textbf{Object-Centric}: the disease is unknown and must be predicted from a gene-relation pair. 
+\end{itemize}
+
+For each task, the retrieval query is generated from the two known components of the extracted triple. Empty or duplicate components are removed, and the remaining values are concatenated in their task-specific order to produce a space-separated textual query.
+
+Formally, let 
+
+\[ 
+T=(S,R,O) 
+\] 
+
+denote the extracted Gene--Relation--Disease triple, and let \(T_{\mathrm{target}}\) denote the component to be predicted. The retrieval query \(Q_r\) is constructed by selecting the two known components of \(T\), preserving their task-specific order, and converting them into a textual string before Contriever encoding.
+
+For example, given the relation-centric question
+
+\begin{quote} 
+	\textit{What is the relationship between CEP290 and Amaurosis congenita of Leber, type 1?} 
+\end{quote}
+
+the extracted triple is 
+
+\[ 
+(\text{CEP290}, ?, \text{Amaurosis congenita of Leber, type 1}) 
+\]
+
+and the corresponding retrieval query becomes 
+
+\[ 
+Q_r = (\text{CEP290}, \text{Amaurosis congenita of Leber, type 1}). 
+\]
+
+Similarly, in a subject-centric task, the retrieval query is constructed using the relation and disease components, whereas in an object-centric task the query is generated from the gene and relation components.
+
+The resulting retrieval query is subsequently encoded using Contriever and compared against the indexed embeddings stored in FAISS. The retrieved sentence-level or factoid-level evidence is then passed to the generation stage described in the following section.
+
+\section{Retrieval-Augmented Generation Pipelines} 
+
+Following retrieval, the extracted biomedical evidence is incorporated into the generation process through Retrieval-Augmented Generation (RAG) \cite{lewis2021retrievalaugmentedgenerationknowledgeintensivenlp}. The objective of this stage is to provide the language model with external domain-specific knowledge that can support the prediction of Gene-Disease Associations.
+
+Three configurations were evaluated throughout the experiments. The first configuration serves as a retrieval-free baseline, while the remaining two employ retrieval collections characterized by different knowledge representations. This experimental design supports the comparison between retrieval-free generation, sentence-level retrieval, and factoid-level retrieval under a shared generation framework.
+
+All configurations employ the same language model, namely Llama~3~8B \cite{grattafiori2024llama3herdmodels}. Keeping the generator fixed controls for differences in the underlying language model and supports a consistent comparison among the three configurations.
+
+\subsection{Prompt Construction} 
+
+All three configurations use the same language model as the generator and instruct it to return only the missing component of the Gene-Relation-Disease triple. Task-specific instructions constrain the expected output to a relation label, a disease name, or a gene name.
+
+In Sentence-RAG and Factoid-RAG, the prompt contains the evaluation question, a dedicated context section containing the retrieved units in ranking order, and the task-specific output instruction. The No-Context prompt contains the evaluation question and the corresponding output instruction but does not include retrieved evidence.
+
+A retrieval-augmented prompt can be represented schematically as 
+
+\[ 
+\text{Prompt} = \text{Question} + \text{Retrieved Context} + \text{Task Instruction}. 
+\]
+
+The prompts enforce equivalent output constraints across the three configurations, although their exact wording is not necessarily identical. Restricting the expected output facilitates the subsequent comparison between predictions and TBGA reference values.
+
+The concrete model deployment, prompt-execution procedure, retry policy, timeout, and invalid-output handling are described in Chapter~5.
+
+\subsection{No-Context Baseline} 
+
+The No-Context configuration serves as a baseline system in which the language model receives the evaluation question without any externally retrieved knowledge.
+
+Under this setting, the model must rely exclusively on the information encoded during pre-training to infer the missing component of the Gene-Relation-Disease triple. No retrieval stage is performed and no additional biomedical evidence is supplied within the prompt.
+
+Formally, the generator receives as input 
+
+\[ 
+\text{Prompt} = \text{Question} 
+\]
+
+and directly produces the target prediction.
+
+This baseline establishes the reference performance obtained without access to retrieval-based evidence.
+
+\subsection{Sentence-RAG} 
+
+The Sentence-RAG configuration augments generation using contextual evidence retrieved from the sentence-level corpus described in Chapter~3.
+
+The retrieval query is embedded using Contriever and compared against the sentence-level FAISS index.
+
+The retriever returns the top-\(k\) biomedical sentences ranked by similarity to the retrieval query. The retrieval depth is selected on the validation partition and subsequently kept fixed during test evaluation. Each retrieved sentence preserves the textual context contained in the corresponding TBGA training record and may provide evidence concerning genes, diseases, and their relations.
+
+The retrieved sentences are incorporated into the prompt together with the evaluation question. The generator therefore receives both the question and the retrieved biomedical evidence when producing the final answer.
+
+The Sentence-RAG pipeline can be summarized as follows: 
+
+\[ 
+\begin{aligned} 
+	\text{Question} 
+	&\rightarrow \text{Triple Extraction} \\ 
+	&\rightarrow \text{Retrieval Query Construction} \\ 
+	&\rightarrow \text{Sentence Retrieval} \\ 
+	&\rightarrow \text{Prompt Construction} \\ 
+	&\rightarrow \text{Llama~3} \\ 
+	&\rightarrow \text{Answer} 
+\end{aligned} 
+\]
+
+This configuration enables the language model to access sentence-level contextual information derived from the biomedical evidence contained in TBGA. However, the retrieved evidence may also contain information that is not directly relevant to the target Gene-Disease Association.
+
+\subsection{Factoid-RAG} 
+
+The Factoid-RAG configuration follows the same overall architecture as Sentence-RAG but operates on the factoid corpus introduced in Chapter~3.
+
+The retrieval query is embedded using Contriever and compared against the factoid-level FAISS index.
+
+As in Sentence-RAG, the retrieval depth is selected on the validation partition and subsequently kept fixed during test evaluation. The retriever returns the top-\(k\) factoids ranked by similarity to the retrieval query.
+
+Because factoids represent structured biomedical knowledge units, each retrieved item directly expresses a Gene-Relation-Disease triple without preserving the complete textual context of the source sentence. This representation produces more localized retrieval units, although the retrieved factoid may still be incomplete with respect to the target query or associated with a different biomedical target.
+
+The retrieved factoids are incorporated into the generation prompt together with the evaluation question. The language model subsequently receives both the evaluation question and the retrieved factoids when generating the final prediction.
+
+The Factoid-RAG pipeline can be summarized as 
+
+\[ 
+\begin{aligned} 
+	\text{Question} 
+	&\rightarrow \text{Triple Extraction} \\ 
+	&\rightarrow \text{Retrieval Query Construction} \\ 
+	&\rightarrow \text{Factoid Retrieval} \\ 
+	&\rightarrow \text{Prompt Construction} \\ 
+	&\rightarrow \text{Llama~3} \\ 
+	&\rightarrow \text{Answer} 
+	\end{aligned} 
+\]
+
+
+
+Compared with Sentence-RAG, this configuration provides more compact retrieval units and removes the surrounding linguistic context. Whether this representation supplies the information required for Gene--Disease Association prediction is assessed empirically through the validation and test evaluations.
+
+The comparison between Sentence-RAG and Factoid-RAG therefore provides an empirical assessment of how sentence-level and factoid-level knowledge representations affect Gene-Disease Association prediction, which represents the central research objective of this thesis. The comparison is interpreted in light of the differences in contextual detail and corpus composition described in Chapter~3.
+
+\section{Evaluation Framework} 
+
+The experimental evaluation compares No-Context, Sentence-RAG, and Factoid-RAG across Relation-Centric, Object-Centric, and Subject-Centric prediction tasks.
+
+Instances labeled as \texttt{NA} are excluded before evaluation because these records do not express positive Gene-Disease Associations from which all three prediction tasks can be constructed. The effect of this filtering on the validation and test sample sizes is reported in Chapter~5.
+
+The evaluation has two objectives. First, it compares retrieval-augmented generation with direct language model inference. Second, it examines how sentence-level and factoid-level knowledge representations affect the three prediction tasks.
+
+The evaluation protocol is divided into validation-based configuration selection and final test evaluation. Retrieval depths and Object-Centric acceptance thresholds are selected exclusively on validation data. The resulting configurations are then fixed before test evaluation, and no additional model selection is performed using test results.
+
+For each task, the generated output is compared with the corresponding component of the gold TBGA triple. Relation accuracy measures correct relation predictions, Object-Centric accuracy measures correct disease predictions, and Subject-Centric accuracy measures correct gene predictions.
+
+\subsection{Configuration Selection}
+
+Configuration selection is performed exclusively on the validation partition. For each retrieval-augmented system, multiple candidate retrieval depths are evaluated, whereas No-Context requires only Object-Centric threshold calibration.
+
+The primary criterion for selecting the retrieval depth is the task-aware score, defined as the unweighted mean of the threshold-independent canonical validation accuracies across Relation-Centric, Object-Centric, and Subject-Centric tasks. For each candidate depth, a separate fuzzy acceptance threshold is calibrated on Object-Centric predictions by maximizing calibration F1-score over a predefined candidate grid. Final retrieval depths are then selected by maximizing the task-aware score, using deterministic tie-breaking rules based on calibration F1-score, precision, and model parsimony.
+
+The resulting configurations are locked before test evaluation, and no model selection is performed using test results. The exact validation sample size, candidate grids, tie-breaking hierarchy, and selected values are reported in Chapter~5.
+
+
+\subsection{Retrieval Evidence Analysis} 
+
+In addition to downstream prediction performance, the retrieved units were analyzed according to their correspondence with the gold Gene-Relation-Disease triple. Each retrieved unit was assigned to one of eight mutually exclusive matching patterns:
+
+\[ 
+\{ \mathrm{SRO}, \mathrm{SR\_}, \mathrm{S\_O}, \mathrm{\_RO}, \mathrm{S\_\_}, \mathrm{\_R\_}, \mathrm{\_\_O}, \mathrm{\_\_\_} \}. \]
+
+The symbols \(\mathrm{S}\), \(\mathrm{R}\), and \(\mathrm{O}\) indicate matches with the gold subject, relation, and object, respectively, while an underscore indicates a non-matching component. Therefore, \(\mathrm{SRO}\) represents complete gold evidence, while \(\mathrm{\_\_\_}\) represents a retrieved unit containing no matching gold component.
+
+For each system, task, and retrieval depth, the analysis measured the proportion of queries containing complete gold evidence, partial component matches, task-specific wrong-target evidence, and evidence with no matching gold component.
+
+Wrong-target evidence was defined according to the prediction target. In Relation-Centric evaluation, \(\mathrm{S\_O}\) contains the correct subject and object but a different relation. In Object-Centric evaluation, \(\mathrm{SR\_}\) contains the correct subject and relation but a different object. In Subject-Centric evaluation, \(\mathrm{\_RO}\) contains the correct relation and object but a different subject.
+
+Gold recall at \(k\) was computed as the proportion of evaluation queries for which at least one of the top-\(k\) retrieved units matched the complete gold triple. Evidence composition was also analyzed separately by retrieval rank to examine how additional retrieved units affected the quality of the supplied context.
+
+\subsection{Evaluation Metrics} 
+
+System performance was evaluated primarily through task-specific canonical reference accuracy and the resulting task-aware score. Exact Match and mean Jaro-Winkler similarity were retained as complementary descriptive metrics. For Object-Centric predictions, Precision, Recall, F1-score, and calibration accuracy were additionally computed to evaluate the fuzzy acceptance rule against canonical reference correctness.
+
+\paragraph{Exact Match} 
+
+Exact Match (EM) measures the proportion of predictions that exactly coincide with the corresponding ground-truth labels.
+
+Let \(N\) denote the number of evaluated examples. Exact Match is defined as 
+
+\[ 
+EM = \frac{1}{N} \sum_{i=1}^{N} \mathbb{I}(p_i = g_i), 
+\]
+
+where \(p_i\) denotes the predicted answer, \(g_i\) denotes the corresponding ground-truth label, and \(\mathbb{I}\) is the indicator function.
+
+Before Exact Match comparison, predictions and reference answers are stripped of leading and trailing whitespace and converted to lowercase. No synonym expansion or fuzzy matching is applied for this metric.
+
+\paragraph{Canonical Reference Accuracy} 
+
+Canonical reference accuracy represents the primary task-specific evaluation metric. The adopted correctness rule depends on the prediction task.
+
+For Relation-Centric evaluation, predicted and reference relations are mapped to canonical labels using the predefined relation synonym dictionary. A prediction is correct when the resulting canonical labels coincide.
+
+For Subject-Centric evaluation, predicted and reference gene names are normalized using HGNC official symbols, previous symbols, and unambiguous aliases \cite{hgnc}. A prediction is correct when both expressions resolve to the same canonical HGNC symbol. 
+
+For Object-Centric evaluation, the predicted disease is normalized and compared with the reference disease and the MeSH synonyms associated with the same identifier \cite{mesh}. A prediction is canonically correct when it matches any accepted normalized disease form.
+
+For a task \(t\), canonical reference accuracy is defined as 
+
+\[ 
+A_t = \frac{1}{N_t} \sum_{i=1}^{N_t} \mathbb{I}\left(M_t(p_i,g_i)=1\right), 
+\] 
+
+where \(M_t\) denotes the task-specific canonical matching procedure applied to prediction \(p_i\) and reference \(g_i\).
+
+\paragraph{Object-Centric Semantic Match Score} 
+
+Canonical matching handles known disease names and MeSH synonyms but does not accept every possible lexical variation. For Object-Centric threshold calibration, a fuzzy Semantic Match Score based on Jaro-Winkler similarity \cite{winkler1990stringcomparatormetrics} was therefore computed between the normalized prediction and the available disease reference forms.
+
+The underlying Jaro similarity is defined as 
+
+\[ 
+J = \frac{1}{3} \left( \frac{m}{|s_1|} + \frac{m}{|s_2|} + \frac{m-t}{m} \right), 
+\]
+
+where \(s_1\) and \(s_2\) are the strings being compared, \(m\) denotes the number of matching characters, and \(t\) denotes half the number of matching characters that occur in a different order.
+
+Jaro-Winkler similarity extends the Jaro metric by assigning additional importance to common prefixes: 
+
+\[ 
+JW = J+lp(1-J), 
+\]
+
+where \(l\) is the length of the common prefix, typically limited to four characters, and \(p\) is the prefix scaling factor \cite{winkler1990stringcomparatormetrics}.
+
+For Object-Centric evaluation, Jaro-Winkler similarity is computed against the gold disease name and the MeSH synonyms associated with the same identifier. The maximum similarity across the available reference forms is retained:
+
+\[ 
+s_i = \max_{g \in G_i} JW(p_i,g), 
+\]
+
+where \(G_i\) contains the accepted disease names associated with the reference identifier.
+
+Canonical disease matches are accepted independently of the fuzzy threshold. The threshold is applied only when no canonical match is found. The resulting acceptance decision is
+
+\[ 
+\widehat{y}_i(\tau) = \mathbb{I} \left( \mathrm{CanonicalMatch}_i \lor s_i \geq \tau \right). 
+\]
+
+Jaro-Winkler is a string-similarity measure and does not independently establish biomedical semantic equivalence. In this evaluation, it is used only as a tolerant lexical fallback for Object-Centric predictions.
+
+\paragraph{Object-Centric Calibration Metrics}
+
+Precision, Recall, and F1-score were computed to evaluate the canonical-first fuzzy classification of Object-Centric predictions. A prediction was treated as accepted when it produced a canonical disease match or, in the absence of a canonical match, when its Semantic Match Score was greater than or equal to the selected threshold.
+
+Precision is defined as 
+
+\[ 
+\mathrm{Precision} = \frac{TP}{TP+FP}, 
+\]
+
+where \(TP\) denotes the number of canonically correct Object-Centric predictions accepted by the canonical-first fuzzy rule, and \(FP\) denotes the number of canonically incorrect predictions that were incorrectly accepted.
+
+Recall is defined as 
+
+\[ 
+\mathrm{Recall} = \frac{TP}{TP+FN}, 
+\]
+
+where \(FN\) denotes the number of canonically correct Object-Centric predictions that were incorrectly rejected by the acceptance rule.
+
+The F1-score is the harmonic mean of Precision and Recall:
+
+\[ 
+F_1 = 2 \cdot \frac{ \mathrm{Precision}\cdot\mathrm{Recall} }{ \mathrm{Precision}+\mathrm{Recall} }. 
+\]
+
+True negatives correspond to canonically incorrect Object-Centric predictions that were correctly rejected by the acceptance rule. Precision, Recall, F1-score, and calibration accuracy therefore measure how closely the canonical-first fuzzy rule reproduces canonical Object-Centric correctness. They do not measure the proportion of disease predictions generated correctly by the language model. The primary Object-Centric performance measure remains canonical reference accuracy, which contributes to the task-aware score.
+
+\subsection{Progressive Evaluation Strategy} 
+
+After validation-based configuration selection, the final system configurations were evaluated on progressively larger, nested subsets of the positive test partition. This procedure was used to assess whether the relative behavior of the systems remained stable as the number of evaluated instances increased.
+
+Because each larger subset contains the instances included in the preceding evaluations, the resulting measurements are interpreted as a stability analysis across increasing sample sizes rather than as independent experimental replications. The exact subset sizes, filtering procedure, and execution protocol are reported in Chapter~5.
+
+
+
+
+
+

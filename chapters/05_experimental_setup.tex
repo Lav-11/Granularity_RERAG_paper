@@ -1,0 +1,1275 @@
+\chapter{Experimental Setup} 
+
+This chapter describes the concrete implementation and execution settings adopted for the experimental evaluation of the methodology introduced in Chapter~4. The experimental protocol was designed to compare No-Context, Sentence-RAG, and Factoid-RAG under a shared evaluation framework while separating configuration selection from final test evaluation.
+
+The chapter first describes the use of the TBGA partitions and the construction of the evaluation samples. It then reports the implementation details of the sentence-level and factoid-level retrieval collections, the Contriever embedding configuration, the FAISS indexes, and the query-processing pipeline. Finally, it presents the deployment of Llama~3~8B, the validation-based configuration-selection procedure, and the progressive test-evaluation protocol.
+
+\section{Experimental Protocol} 
+
+The experimental evaluation compares No-Context, Sentence-RAG, and Factoid-RAG across the Relation-Centric, Object-Centric, and Subject-Centric tasks introduced in Chapter~4.
+
+The protocol enforces a strict separation across the three TBGA partitions: the training split is used exclusively to build the sentence-level and factoid-level retrieval indexes; the validation split is used to select retrieval depths and calibrate Object-Centric acceptance thresholds; and the held-out test split is reserved for final evaluation using locked configurations.
+
+Specifically, configuration selection is conducted on the first 1,000 positive validation instances over candidate retrieval depths \(k \in \{1,2,3,4,5\}\). Final evaluation is then executed on three nested, progressively larger subsets of the positive test partition—of sizes 1,000, 3,000, and 4,908—constructed by preserving the original dataset order after removing \texttt{NA} records. Because each larger subset extends the preceding one, these runs serve as a stability analysis across increasing sample sizes rather than independent experimental replications.
+
+Algorithm~\ref{alg:experimental_protocol} summarizes the complete experimental protocol. 
+
+\begin{algorithm}[H] 
+	\caption{End-to-end experimental protocol} 
+	\label{alg:experimental_protocol} 
+	\begin{algorithmic}[1] 
+		
+		\Require TBGA training partition \(D_{\mathrm{train}}\) 
+		\Require TBGA validation partition \(D_{\mathrm{val}}\) 
+		\Require TBGA test partition \(D_{\mathrm{test}}\) 
+		\Require retrieval-depth candidates \(K=\{1,2,3,4,5\}\) 
+		\Require progressive test sizes \(N_{\mathrm{test}}=\{1000,3000,4908\}\) 
+		
+		\Ensure Validation-selected configurations and final test outputs 
+		
+		\State Construct sentence corpus \(C_s\) from \(D_{\mathrm{train}}\) 
+		\State Construct factoid corpus \(C_f\) from positive records in \(D_{\mathrm{train}}\) 
+		\State Encode \(C_s\) with Contriever and build sentence FAISS index \(I_s\) 
+		\State Encode \(C_f\) with Contriever and build factoid FAISS index \(I_f\) 
+		\State Remove \texttt{NA} records from \(D_{\mathrm{val}}\) 
+		\State Select the first 1,000 positive validation instances as \(V\) 
+		\State Calibrate the Object-Centric threshold for No-Context on \(V\) 
+		
+		\ForAll{\(k \in K\)} 
+			\State Evaluate Sentence-RAG on \(V\) using retrieval depth \(k\) 
+			\State Calibrate its Object-Centric threshold 
+			\State Compute its task-aware validation score 
+			\State Evaluate Factoid-RAG on \(V\) using retrieval depth \(k\) 
+			\State Calibrate its Object-Centric threshold 
+			\State Compute its task-aware validation score 
+		\EndFor 
+		
+		\State Select the Sentence-RAG retrieval depth and threshold 
+		\State Select the Factoid-RAG retrieval depth and threshold 
+		\State Fix all validation-selected configurations 
+		\State Remove \texttt{NA} records from \(D_{\mathrm{test}}\) 
+		
+		\ForAll{\(N \in N_{\mathrm{test}}\)} 
+			\State Select the first \(N\) positive test instances as \(T_N\) 
+			\State Evaluate No-Context on \(T_N\) \State Evaluate Sentence-RAG on \(T_N\) using its fixed configuration 
+			\State Evaluate Factoid-RAG on \(T_N\) using its fixed configuration 
+			\State Compute task-specific metrics and the task-aware score 
+			\State Store predictions, retrieval evidence, metrics, and run metadata 
+		\EndFor 
+		
+	
+		\State \Return Validation configurations and progressive test results 
+
+	\end{algorithmic} 
+
+\end{algorithm}
+
+The same question-generation, normalization, canonical matching, and output-evaluation procedures are applied across the three configurations. The generator is also kept fixed. The principal experimental difference is therefore the information supplied at inference time: no external context for No-Context, complete biomedical sentences for Sentence-RAG, and structured biomedical factoids for Factoid-RAG. Nevertheless, as discussed in Chapters~3 and~4, Sentence-RAG and Factoid-RAG also differ in corpus composition because the sentence corpus retains \texttt{NA} instances while the factoid corpus excludes them.
+
+\section{Dataset Partitions and Evaluation Samples} 
+
+The original training, validation, and test partitions provided by TBGA were preserved throughout the experimental pipeline, with each split assigned a distinct role:
+
+\begin{itemize}
+	\item \textbf{Training Partition}: used exclusively to construct the indexed knowledge repositories, retaining all records in the sentence collection and positive records only in the factoid collection (see Chapter~3).
+	\item \textbf{Validation Partition}: filtered to remove \texttt{NA} records, after which the first 1,000 positive instances in original dataset order were selected for retrieval-depth search and Object-Centric threshold calibration.
+	\item \textbf{Test Partition}: filtered to remove \texttt{NA} records, yielding 4,908 positive instances from which three nested evaluation subsets of sizes 1,000, 3,000, and 4,908 were extracted in dataset order.
+\end{itemize}
+
+Table~\ref{tab:dataset_partitions_usage} summarizes the role assigned to each TBGA partition.
+
+\begin{table}[H] 
+	\centering 
+	\caption{Use of the TBGA partitions in the experimental protocol.} 
+	\label{tab:dataset_partitions_usage} 
+	\begin{tabular}{|l|l|l|l|} 
+		\hline 
+		Partition & Primary Purpose & \texttt{NA} Handling & Evaluation Size \\ 
+		\hline 
+		Training 
+		& Retrieval corpus construction 
+		& Corpus-dependent 
+		& All available records \\ 
+		Validation 
+		& Configuration selection 
+		& Excluded 
+		& 1,000 positive instances \\ 
+		Test 
+		& Final progressive evaluation 
+		& Excluded 
+		& 1,000; 3,000; 4,908 \\ 
+		\hline 
+	\end{tabular} 
+\end{table}
+
+The expression \textit{corpus-dependent} in Table~\ref{tab:dataset_partitions_usage} indicates that the treatment of \texttt{NA} records differs between the two retrieval collections. The sentence corpus retains these records, whereas the factoid corpus excludes them. This distinction concerns only retrieval-corpus construction. All validation and test evaluations are performed exclusively on positive Gene-Disease Associations.
+
+No random sampling was applied when constructing the validation and test subsets. After filtering, instances were selected using their original order in the corresponding TBGA partition. Given a filtered partition
+
+\[ 
+D^{+} = (x_1,x_2,\ldots,x_M), 
+\] 
+
+the evaluation subset of size \(N\) is defined as 
+
+\[ 
+D^{+}_N = (x_1,x_2,\ldots,x_N), 
+\] 
+
+where \(N \leq M\).
+
+Consequently, the progressive test subsets are nested: 
+
+\[ 
+D^{+}_{1000} \subset D^{+}_{3000} \subset D^{+}_{4908}. 
+\]
+
+This construction ensures that changes observed across evaluation sizes are not caused by different independently sampled collections. Instead, every larger evaluation extends the preceding subset with additional instances from the same ordered test partition.
+
+Algorithm~\ref{alg:evaluation_sample_construction} describes the procedure used to construct the validation and test evaluation samples.
+
+\begin{algorithm}[H] 
+	\caption{Construction of positive evaluation samples} 
+	\label{alg:evaluation_sample_construction} 
+	\begin{algorithmic}[1] 
+		
+		\Require Ordered TBGA partition \(D\) 
+		\Require Requested sample sizes \(S\) 
+		
+		\Ensure Positive nested evaluation subsets \(\mathcal{E}\) 
+		
+		\State \(D^{+} \gets \emptyset\) 
+		
+		\ForAll{records \(r \in D\), in dataset order} 
+			\If{\(r[\texttt{relation}] \neq \texttt{NA}\)} 
+				\State Append \(r\) to \(D^{+}\) 
+			\EndIf 
+		\EndFor 
+		
+		\State \(\mathcal{E} \gets \emptyset\) 
+		
+		\ForAll{requested sizes \(N \in S\)} 
+			\State \(N_{\mathrm{effective}} \gets \min(N, |D^{+}|)\) 
+			\State \(E_N \gets D^{+}[1:N_{\mathrm{effective}}]\) 
+			\State Add \(E_N\) to \(\mathcal{E}\) 
+		\EndFor 
+		
+		\State \Return \(\mathcal{E}\) 
+	
+	\end{algorithmic} 
+
+\end{algorithm}
+
+For validation, Algorithm~\ref{alg:evaluation_sample_construction} is applied with 
+
+\[ 
+S_{\mathrm{val}}=\{1000\}. 
+\] 
+
+For the final test evaluation, the effective sizes are 
+
+\[ 
+S_{\mathrm{test}}=\{1000,3000,4908\}. 
+\]
+
+The execution launcher originally specified a nominal upper request of 5,000 test instances. However, after removing \texttt{NA} records, only 4,908 positive test instances were available. The final execution therefore used the complete filtered test partition. The third evaluation should consequently be interpreted as a full positive-test evaluation rather than as an incomplete 5,000-instance sample.
+
+
+\section{Retrieval Corpus Implementation} 
+
+The TBGA records were transformed into two retrieval-oriented representations: a sentence-level representation and a factoid-level representation. Separate preprocessing procedures were used to generate the corresponding JSONL collections while preserving the original training, validation, and test partitions.
+
+Although sentence-level and factoid-level files were generated for all three partitions, only the collections derived from the training partition were embedded and indexed as retrieval repositories. The validation and test representations were retained for evaluation and analysis but were not included in either FAISS index. This separation ensured that records belonging to the evaluation partitions could not be retrieved directly from the indexed collections.
+
+\subsection{Sentence Corpus Preparation} 
+
+The sentence corpus was constructed by processing the original TBGA files one record at a time. Each input line was parsed as an independent JSON object containing a biomedical sentence, a head entity, a tail entity, and a relation label \cite{marchesin2022tbga,marchesin2022tbga_dataset}.
+
+For each record, the preprocessing procedure extracted four fields: 
+
+\begin{itemize} 
+	\item \texttt{text}, containing the biomedical sentence; 
+	\item \texttt{h.name}, containing the gene name; 
+	\item \texttt{relation}, containing the annotated relation label; 
+	\item \texttt{t.name}, containing the disease name. 
+\end{itemize}
+
+These values were stored in a compact JSONL representation with the fields \texttt{sentence}, \texttt{gene}, \texttt{relation}, and \texttt{disease}. The resulting record has the following structure:
+
+\begin{lstlisting}[caption={Sentence-level retrieval record.}, label={lst:sentence_record}] 
+	{ 
+		"sentence": "<biomedical sentence>", 
+		"gene": "<gene name>", 
+		"relation": "<relation label>", 
+		"disease": "<disease name>" 
+	} 
+\end{lstlisting}
+
+The biomedical sentence was preserved exactly as stored in the corresponding TBGA record. No lowercasing, punctuation removal, token replacement, synonym expansion, or other textual normalization was applied during sentence-corpus construction. Consequently, the text subsequently passed to Contriever retained the complete linguistic form contained in the dataset.
+
+No relation-based filtering was applied to the sentence corpus. Records labeled as \texttt{NA} were retained together with the positive Therapeutic, Biomarker, and Genomic Alterations instances. Therefore, the sentence-level repository contains both sentences expressing explicit Gene-Disease Associations and sentences in which the annotated gene and disease co-occur without expressing one of the positive relations considered by TBGA.
+
+Sentence-level JSONL files were generated separately for the training, validation, and test partitions. Their output names followed the pattern
+
+\begin{center} 
+	\texttt{tbga\_<split>\_sentences.jsonl}. 
+\end{center}
+
+In particular, the resulting files were: 
+
+\begin{itemize} 
+	\item \texttt{tbga\_train\_sentences.jsonl}; 
+	\item \texttt{tbga\_val\_sentences.jsonl}; 
+	\item \texttt{tbga\_test\_sentences.jsonl}. 
+\end{itemize}
+
+Only \texttt{tbga\_train\_sentences.jsonl} was subsequently used to generate the sentence embeddings and construct the Sentence-RAG FAISS index. The validation and test sentence files were not included in the indexed knowledge repository.
+
+Algorithm~\ref{alg:sentence_corpus_construction} summarizes the sentence-corpus construction procedure.
+
+\begin{algorithm}[H] 
+	\caption{Sentence corpus construction} 
+	\label{alg:sentence_corpus_construction} 
+	\begin{algorithmic}[1] 
+		
+		\Require Ordered TBGA partition \(D\) 
+		\Require Output JSONL path \(P\) 
+		
+		\Ensure Sentence-level collection \(C_s\) 
+		
+		\State \(C_s \gets \emptyset\) 
+		
+		\ForAll{records \(r \in D\), in dataset order} 
+		
+			\State \(s \gets r[\texttt{text}]\) 
+			\State \(g \gets r[\texttt{h}][\texttt{name}]\) 
+			\State \(y \gets r[\texttt{relation}]\) \State \(d \gets r[\texttt{t}][\texttt{name}]\) 
+			\State \(u \gets \{\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{sentence}:s,\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{gene}:g,\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{relation}:y,\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{disease}:d\) 
+			\Statex \(\}\) 
+			\State Append \(u\) to \(C_s\) 
+			\State Write \(u\) as one JSON line to \(P\) 
+		\EndFor \State \Return \(C_s\) 
+	
+	\end{algorithmic} 
+
+\end{algorithm}
+
+Algorithm~\ref{alg:sentence_corpus_construction} deliberately does not include a condition for removing \texttt{NA} instances. This behavior differs from the factoid-corpus construction procedure presented in the following subsection. The distinction preserves the original composition of the TBGA training partition in the sentence-level repository while restricting the factoid-level repository to explicit positive associations.
+
+
+\subsection{Factoid Corpus Preparation} 
+
+The factoid corpus was constructed by processing the original TBGA files one record at a time. Each input line was parsed as an independent JSON object containing a biomedical sentence, a head entity, a tail entity, and a relation label \cite{marchesin2022tbga,marchesin2022tbga_dataset}.
+
+For each record, the preprocessing procedure extracted the following fields: 
+
+\begin{itemize} 
+	\item \texttt{h.name}, containing the gene name; 
+	\item \texttt{relation}, containing the annotated relation label;
+	\item \texttt{t.name}, containing the disease name; 
+	\item \texttt{text}, containing the original biomedical sentence. 
+\end{itemize}
+
+Records labeled as \texttt{NA} were excluded before factoid construction. Unlike the positive relation categories, \texttt{NA} does not express an explicit Gene-Disease Association and therefore cannot be represented as a positive Gene-Relation-Disease factoid.
+
+For every retained record, the textual factoid was constructed by placing the gene name, relation label, and disease name in this order, separated by single spaces. Formally, the resulting textual representation is 
+
+\[ 
+f = \texttt{<gene> <relation> <disease>}. 
+\]
+
+For example, the TBGA association involving \texttt{CEP290}, \texttt{genomic\_alterations}, and \textit{Amaurosis congenita of Leber, type 1} produces the following textual retrieval unit: 
+
+\begin{center} 
+	\texttt{CEP290 genomic\_alterations Amaurosis congenita of Leber, type 1} 
+\end{center}
+
+This textual representation was subsequently supplied to Contriever when generating the factoid embeddings. The relation label was retained in its original TBGA form, including its underscore-separated representation. No conversion into a natural-language statement was applied.
+
+Each retained association was stored as a JSON object containing the structured triple, its textual factoid representation, and the original source sentence. The resulting record has the following structure:
+
+\begin{lstlisting}[caption={Factoid-level retrieval record.}, label={lst:factoid_record}] 
+	{ 
+		"gene": "<gene name>", 
+		"relation": "<relation label>", 
+		"disease": "<disease name>", 
+		"factoid": "<gene> <relation> <disease>", 
+		"sentence": "<biomedical sentence>" 
+	} 
+\end{lstlisting}
+
+The \texttt{factoid} field constitutes the textual unit used for embedding and retrieval. The separate \texttt{gene}, \texttt{relation}, and \texttt{disease} fields preserve the structured association and support the subsequent analysis of retrieved evidence. The \texttt{sentence} field retains the original source sentence as metadata, but it is not included in the text encoded for factoid retrieval.
+
+No textual normalization, synonym expansion, or relation-label rewriting was performed during corpus construction. Similarly, no deduplication was applied at this stage. Consequently, distinct TBGA records producing the same textual Gene-Relation-Disease representation remain separate entries in the generated collection. Retrieval-result deduplication is instead applied after similarity search, as described in the following sections.
+
+Factoid-level JSONL files were generated separately for the training, validation, and test partitions. Their output names followed the pattern
+
+\begin{center} 
+	\texttt{tbga\_<split>\_factoids.jsonl}. 
+\end{center}
+
+In particular, the resulting files were: 
+
+\begin{itemize} 
+	\item \texttt{tbga\_train\_factoids.jsonl}; 
+	\item \texttt{tbga\_val\_factoids.jsonl}; 
+	\item \texttt{tbga\_test\_factoids.jsonl}. 
+\end{itemize}
+
+Only \texttt{tbga\_train\_factoids.jsonl} was subsequently used to generate factoid embeddings and construct the Factoid-RAG FAISS index. The validation and test factoid files were retained for evaluation and analysis but were not included in the indexed retrieval repository.
+
+Algorithm~\ref{alg:factoid_corpus_construction} summarizes the factoid-corpus construction procedure.
+
+\begin{algorithm}[H] 
+	\caption{Factoid corpus construction} 
+	\label{alg:factoid_corpus_construction} 
+	\begin{algorithmic}[1] 
+		
+		\Require Ordered TBGA partition \(D\) 
+		\Require Output JSONL path \(P\) 
+		
+		\Ensure Positive factoid-level collection \(C_f\) 
+		
+		\State \(C_f \gets \emptyset\) 
+		
+		\ForAll{records \(r \in D\), in dataset order} 
+		
+			\State \(g \gets r[\texttt{h}][\texttt{name}]\) 
+			\State \(y \gets r[\texttt{relation}]\) 
+			\State \(d \gets r[\texttt{t}][\texttt{name}]\) 
+			\State \(s \gets r[\texttt{text}]\) 	
+			
+			\If{\(y = \texttt{NA}\)} 
+				\State \textbf{continue} 
+			\EndIf 
+			
+			\State \(f \gets \texttt{Format}(g,\texttt{" "},y,\texttt{" "},d)\) 
+			\State \(u \gets \{\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{gene}:g,\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{relation}:y,\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{disease}:d,\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{factoid}:f,\) 
+			\Statex \hspace{\algorithmicindent} \(\texttt{sentence}:s\) 
+			\Statex \(\}\) 
+			\State Append \(u\) to \(C_f\) \State Write \(u\) as one JSON line to \(P\) 
+			
+		\EndFor 
+		
+		\State \Return \(C_f\) 
+	
+	\end{algorithmic} 
+
+\end{algorithm}
+
+The main implementation difference between Algorithm~\ref{alg:sentence_corpus_construction} and Algorithm~\ref{alg:factoid_corpus_construction} is the treatment of \texttt{NA} records. Sentence-corpus construction retains every input record, whereas factoid-corpus construction skips records that do not express a positive relation. Furthermore, the sentence procedure uses the complete biomedical sentence as the retrieval text, while the factoid procedure constructs a compact textual representation directly from the three structured association fields.
+
+As a result, the two preprocessing procedures produce retrieval collections that differ both in textual granularity and relation composition. These differences are preserved in the corresponding vector indexes and must therefore be considered when interpreting the comparison between Sentence-RAG and Factoid-RAG.
+
+
+\section{Embedding and Indexing Configuration} 
+
+The training collections described in the previous section were converted into dense vector representations and stored in separate FAISS indexes. Sentence and factoid embeddings were generated using the same Contriever model and the same encoding procedure. This shared configuration ensured that the comparison between Sentence-RAG and Factoid-RAG did not depend on the use of different embedding architectures.
+
+Only the collections derived from the TBGA training partition were included in the indexes. In particular, sentence embeddings were generated from \texttt{tbga\_train\_sentences.jsonl}, while factoid embeddings were generated from \texttt{tbga\_train\_factoids.jsonl}. Validation and test records were not embedded as part of the retrieval repositories.
+
+\subsection{Contriever Configuration} 
+
+Both retrieval collections were encoded using the pretrained \texttt{facebook/contriever} checkpoint. The corresponding tokenizer and Transformer model were loaded through the \texttt{AutoTokenizer} and \texttt{AutoModel} interfaces provided by the Hugging Face Transformers library.
+
+The model was placed in evaluation mode before embedding generation. At execution time, the implementation selected a CUDA device when an available GPU was detected; otherwise, encoding was performed on the CPU. Gradient computation was disabled because Contriever was used exclusively for inference and no additional training or fine-tuning was performed.
+
+The text encoded for each collection depended on the retrieval granularity: 
+
+\begin{itemize} 
+	\item for the sentence collection, the input was the complete value of the \texttt{sentence} field; 
+	\item for the factoid collection, the input was the value of the \texttt{factoid} field, corresponding to the space-separated representation \texttt{<gene> <relation> <disease>}. 
+\end{itemize}
+
+Consequently, the original source sentence retained in each factoid record was stored only as metadata and was not included when producing the factoid embedding.
+
+Inputs were processed in batches of 64. Within each batch, the tokenizer applied padding to the longest input and enabled truncation for sequences exceeding the maximum length supported by the model. The implementation did not specify a custom maximum sequence length and therefore relied on the tokenizer and model configuration.
+
+For an input sequence \(x\), Contriever produces a sequence of hidden representations: 
+
+\[ 
+H(x) = (h_0,h_1,\ldots,h_m). 
+\]
+
+The implemented encoding procedure selected the representation at the first token position:
+
+\[ 
+e(x) = h_0. 
+\]
+
+In the implementation, this operation corresponds to: 
+
+\begin{center} 
+	\texttt{outputs.last\_hidden\_state[:, 0, :]} 
+\end{center}
+
+and produces one 768-dimensional vector for each sentence or factoid. The vectors generated for all batches were concatenated into a single embedding matrix and converted to 32-bit floating-point format before storage and indexing.
+
+No L2 normalization was applied to the generated vectors. Therefore, the subsequent FAISS search used the raw inner product rather than cosine similarity. This distinction is maintained throughout the experimental pipeline.
+
+The sentence and factoid embedding matrices were stored separately. The sentence matrix was saved as 
+
+\begin{center} 
+	\texttt{data/embeddings\_sentence/sentence\_embeddings.npy}, 
+\end{center}
+
+whereas the factoid matrix was saved as 
+
+\begin{center} 
+	\texttt{data/embeddings\_factoid/embeddings.npy}. 
+\end{center}
+
+For each matrix, the position of an embedding was kept aligned with the corresponding line of a separate metadata file. This positional correspondence allowed retrieved vector identifiers to be mapped back to their sentence-level or factoid-level records.
+
+\subsection{FAISS Index Configuration} 
+
+Two independent FAISS indexes were constructed, one for the sentence collection and one for the factoid collection. Both indexes used \texttt{IndexFlatIP}, which performs exact inner-product search over all stored vectors.
+
+Let 
+
+\[ 
+E = \{e_1,e_2,\ldots,e_M\} 
+\]
+
+denote the embeddings contained in one retrieval collection, and let \(q\) denote an encoded retrieval query. The score assigned to an indexed unit \(e_i\) is
+
+\[ 
+s(q,e_i) = q^\top e_i. 
+\]
+
+Because neither the indexed vectors nor the query vectors were L2-normalized, \(s(q,e_i)\) represents the raw inner product. It should not be interpreted as cosine similarity.
+
+The dimensionality of each index was inferred directly from the second dimension of the corresponding embedding matrix. All vectors were then added to the index in their original collection order. Since \texttt{IndexFlatIP} is an exact flat index, no clustering, quantization, approximate-nearest-neighbor structure, or index-training stage was applied.
+
+Both indexes were saved using the filename \texttt{index.faiss} in their respective directories: 
+
+\begin{itemize} 
+	\item \texttt{data/embeddings\_sentence/index.faiss}; 
+	\item \texttt{data/embeddings\_factoid/index.faiss}. 
+\end{itemize}
+
+The associated metadata were stored as JSONL files named \texttt{metadata.jsonl}. Sentence metadata contained the sentence, gene, disease, and relation fields. Factoid metadata contained the textual factoid, gene, relation, disease, and original source sentence.
+
+Table~\ref{tab:embedding_index_configuration} summarizes the shared embedding and indexing settings.
+
+\begin{table}[H] 
+	\centering 
+	\caption{Embedding and indexing configuration.} 
+	\label{tab:embedding_index_configuration} 
+	\begin{tabular}{|l|l|} 
+		\hline 
+		Configuration & Value \\ 
+		\hline 
+		Embedding checkpoint & \texttt{facebook/contriever} \\ 
+		Encoding mode & Inference only \\ 
+		Batch size & 64 \\ 
+		Pooling position & First token representation \\ 
+		Embedding dimension & 768 \\ 
+		Input padding & Enabled per batch \\ 
+		Input truncation & Enabled \\ 
+		Numeric representation & \texttt{float32} \\ 
+		Vector normalization & None \\ 
+		FAISS index type & \texttt{IndexFlatIP} \\ 
+		Similarity function & Raw inner product \\ 
+		Index search & Exact \\ 
+		\hline 
+	\end{tabular} 
+
+\end{table}
+
+Algorithm~\ref{alg:embedding_index_construction} summarizes the shared procedure used to encode each training collection and construct its FAISS index.
+
+\begin{algorithm}[H] 
+	\caption{Embedding generation and FAISS index construction} 
+	\label{alg:embedding_index_construction} 
+	\begin{algorithmic}[1] 
+		
+		\Require Training collection \(C\) 
+		\Require Contriever tokenizer \(T\) 
+		\Require Contriever encoder \(M\) 
+		\Require Batch size \(B=64\) 
+		
+		\Ensure Embedding matrix \(E\), metadata file \(P\), and FAISS index \(I\) 
+		
+		\State Set \(M\) to evaluation mode 
+		\State Select CUDA if available; otherwise select CPU 
+		\State \(E \gets \emptyset\) 
+		\State \(P \gets \emptyset\) 
+		
+		\ForAll{batches \(C_b \subseteq C\) of size at most \(B\)} 
+		
+			\State Extract the retrieval texts \(X_b\) from \(C_b\) 
+			\State Tokenize \(X_b\) with padding and truncation 
+			\State Compute hidden representations \(H_b \gets M(T(X_b))\) 
+			\State Select first-token vectors \(E_b \gets H_b[:,0,:]\) 
+			\State Append \(E_b\) to \(E\) 
+			\State Append the metadata of \(C_b\) to \(P\) 
+			
+		\EndFor 
+		
+		\State Convert \(E\) to 32-bit floating-point format 
+		\State Initialize \(I \gets \Call{IndexFlatIP}{\dim(E)}\) 
+		\State Add all vectors in \(E\) to \(I\) 
+		\State Save \(E\), \(P\), and \(I\) 
+		\State \Return \(E,P,I\) 
+	
+	\end{algorithmic} 
+
+\end{algorithm}
+
+Algorithm~\ref{alg:embedding_index_construction} was executed separately for the sentence and factoid training collections. The procedure was identical in both cases, except for the textual field supplied to the encoder and the metadata retained for subsequent retrieval analysis.
+
+\section{Query Generation and Processing} 
+
+The query-processing pipeline implements the three prediction tasks introduced in Chapter~4 and summarized in the experimental protocol presented earlier in this chapter. Starting from each positive TBGA instance, the pipeline generates a task-specific natural-language question, extracts the biomedical components available in that question, and constructs the compact textual query used by the retrieval-augmented configurations.
+
+The same generated questions and query-processing procedures are used across No-Context, Sentence-RAG, and Factoid-RAG. However, the constructed retrieval queries are used only by Sentence-RAG and Factoid-RAG, since No-Context bypasses the retrieval stage.
+
+
+\subsection{Question Templates} 
+
+Evaluation questions were generated automatically from the structured fields of each positive TBGA instance. Three predefined natural-language templates were implemented for each prediction task. This introduces limited linguistic variation without changing the biomedical information available to the system or the component that must be predicted.
+
+The Relation-Centric templates were defined as follows: 
+
+\begin{itemize} 
+	\item \textit{What is the relationship between \{gene\} and \{disease\}?} 
+	\item \textit{Determine the relation between \{gene\} and \{disease\}.} 
+	\item \textit{What type of relation links \{gene\} and \{disease\}?} 
+\end{itemize}
+
+The Object-Centric templates were: 
+
+\begin{itemize} 
+	\item \textit{Which disease is \{relation\} to \{gene\}?} 
+	\item \textit{Which disease does \{gene\} show \{relation\} with?} 
+	\item \textit{What disease is linked to \{gene\} through \{relation\}?} 
+\end{itemize}
+
+The Subject-Centric templates were: 
+
+\begin{itemize} 
+	\item \textit{Which gene acts as \{relation\} for \{disease\}?} 
+	\item \textit{Which gene shows \{relation\} in \{disease\}?} 
+	\item \textit{Identify the gene that has a \{relation\} role in \{disease\}.} 
+\end{itemize}
+
+For each evaluation instance and task, one of the corresponding templates was selected using the Python pseudo-random number generator. A fixed seed of 42 was set before query generation. Given the same ordered collection of input instances and the same sequence of generation operations, this produces the same template-selection sequence across repeated executions.
+
+The selected template was populated directly from the structured TBGA fields. The gene name was obtained from \texttt{h.name}, the relation from \texttt{relation}, and the disease name from \texttt{t.name}. No paraphrasing, synonym substitution, or language-model-based question generation was applied at this stage.
+
+Algorithm~\ref{alg:question_template_generation} summarizes the implemented procedure. 
+
+\begin{algorithm}[H] 
+	\caption{Task-specific question generation} 
+	\label{alg:question_template_generation} 
+	\begin{algorithmic}[1] 	
+		\Require Ordered positive TBGA instances \(D^{+}\) 
+		\Require Prediction task \(t\) 
+		\Require Task-specific template set \(\mathcal{T}_t\) 
+		\Require Random seed \(s=42\) 
+		
+		\Ensure Ordered evaluation questions \(Q_t\) 
+		
+		\State Initialize the pseudo-random generator using \(s\) 
+		\State \(Q_t \gets \emptyset\) 
+		
+		\ForAll{instances \(x \in D^{+}\), in dataset order} 
+		
+			\State \(g \gets x[\texttt{h}][\texttt{name}]\) 
+			\State \(r \gets x[\texttt{relation}]\) 
+			\State \(d \gets x[\texttt{t}][\texttt{name}]\) 
+			\State Select template \(\tau\) pseudo-randomly from \(\mathcal{T}_t\) 
+			
+			\If{\(t=\texttt{relation\_centric}\)} 
+				\State \(q \gets \Call{Format}{\tau,g,d}\) 
+			
+			\ElsIf{\(t=\texttt{object\_centric}\)} 
+				\State \(q \gets \Call{Format}{\tau,g,r}\) 
+			
+			\ElsIf{\(t=\texttt{subject\_centric}\)} 
+				\State \(q \gets \Call{Format}{\tau,r,d}\) 
+				
+			\EndIf 
+			
+			\State Append \(q\) to \(Q_t\) 
+		
+		\EndFor 
+		
+		\State \Return \(Q_t\) 
+	
+	\end{algorithmic} 
+
+\end{algorithm}
+
+The resulting questions are used without modification by all three system configurations. This ensures that No-Context, Sentence-RAG, and Factoid-RAG receive the same information request for each evaluated instance.
+
+\subsection{Triple Extraction} 
+
+Before retrieval, the query-processing pipeline attempts to recover the biomedical components explicitly contained in the generated question. The extraction output is represented as a partial Gene-Relation-Disease triple in which the component corresponding to the prediction target remains undefined.
+
+The extraction procedure is task-aware. It processes only the two components that are expected to occur in the question and never attempts to extract the target component. Consequently, the gold answer cannot be introduced into the retrieval query through the extraction procedure.
+
+A hybrid strategy combining dictionary-based matching and language-model-assisted extraction was implemented. Dictionary-based matching is performed first. Llama~3~8B is used only as a fallback for non-target components that could not be identified through the available biomedical resources.
+
+Gene matching relies on the HGNC vocabulary. The resource includes official gene symbols, alias symbols, and previous symbols. Gene strings are normalized by converting them to lowercase and removing spaces, hyphens, and underscores. The normalized known symbols and aliases are then compared with the tokens contained in the question.
+
+Relation matching uses the three canonical TBGA relation labels: 
+
+\begin{itemize} 
+	\item \texttt{genomic\_alterations}; 
+	\item \texttt{biomarker}; 
+	\item \texttt{therapeutic}. 
+\end{itemize}
+
+Each canonical label is associated with a predefined set of lexical variants. In particular, \texttt{genomic\_alterations} is associated with \texttt{mutation}, \texttt{mutated}, and \texttt{genetic\_change}; \texttt{biomarker} is associated with \texttt{associated}, \texttt{linked\_to}, and \texttt{correlated\_with}; and \texttt{therapeutic} is associated with \texttt{treats}, \texttt{used\_for}, and \texttt{therapy\_for}. When one of these variants is identified, it is mapped to the corresponding canonical relation.
+
+Disease matching relies on indices constructed from MeSH descriptor and supplementary-concept records. These indices associate normalized disease names and synonyms with their MeSH identifiers and provide a token-based lookup structure for candidate generation.
+
+The disease matcher first normalizes the question and retrieves candidate disease expressions sharing tokens with it. Candidates whose complete token sets occur in the question are considered in decreasing order of length, thereby prioritizing more specific multi-token expressions.
+
+A conservative coverage constraint is then applied. After removing the candidate disease tokens, any previously identified gene or relation tokens, and the structural words derived from the predefined question templates, no unexplained tokens must remain in the question. This reduces spurious disease matches, particularly for short or ambiguous biomedical terms. However, the same restriction may reject valid candidates in questions that depart from the predefined templates. In the present experiments, this limitation is reduced because all evaluation questions are generated from the fixed template sets reported in the previous subsection.
+
+If dictionary matching fails to identify one or more non-target components, Llama~3~8B is invoked as a fallback extractor. The model is requested to return only a valid JSON object containing the unresolved fields. Its prompt requires short biomedical names, full disease names rather than acronyms, and no explanations or additional text.
+
+The model is never asked to infer the target component. For example, when processing an Object-Centric question, the fallback extractor may be requested to identify the gene or relation, but it is never requested to identify the disease.
+
+The first JSON object found in the generated output is decoded and used to fill the unresolved components. If no valid JSON object can be parsed, the corresponding values remain undefined. For each component, the procedure records whether its value was obtained through dictionary matching, Llama-based fallback, or neither mechanism. The raw fallback output and a Boolean flag indicating whether the language model was used are also retained for diagnostic analysis.
+
+Algorithm~\ref{alg:task_aware_triple_extraction} summarizes the triple-extraction procedure. 
+
+\begin{algorithm}[H] 
+	\caption{Task-aware triple extraction} 
+	\label{alg:task_aware_triple_extraction} 
+	\begin{algorithmic}[1] 
+		\Require Evaluation question \(q\) 
+		\Require Prediction task \(t\) 
+		\Require HGNC vocabulary \(G\) 
+		\Require MeSH indices \(D\) 
+		\Require Relation vocabulary \(R\) 
+		
+		\Ensure Partial triple \((\hat{g},\hat{r},\hat{d})\) 
+		\Ensure Component-source metadata \(S\) 
+		
+		\State Determine target component \(c_t\) from task \(t\) 
+		\State \(\hat{g},\hat{r},\hat{d} \gets \varnothing\) 
+		\State Initialize each component source in \(S\) as \texttt{none} 
+		
+		\If{\(c_t \neq \texttt{gene}\)} 
+			\State \(\hat{g} \gets \Call{MatchGene}{q,G}\) 
+			\If{\(\hat{g} \neq \varnothing\)} 
+				\State \(S[\texttt{gene}] \gets \texttt{dictionary}\) 
+			\EndIf 
+		\EndIf 
+		
+		\If{\(c_t \neq \texttt{relation}\)} 
+			\State \(\hat{r} \gets \Call{MatchRelation}{q,R}\) 
+			\If{\(\hat{r} \neq \varnothing\)} 
+				\State \(S[\texttt{relation}] \gets \texttt{dictionary}\) 
+			\EndIf 
+		\EndIf 
+		
+		\If{\(c_t \neq \texttt{disease}\)} 
+			\State Construct exclusion tokens from \(\hat{g}\) and \(\hat{r}\) 
+			\State \(\hat{d} \gets \Call{MatchDisease}{q,D,\text{exclusion tokens}}\) 
+			\If{\(\hat{d} \neq \varnothing\)} 
+				\State \(S[\texttt{disease}] \gets \texttt{dictionary}\) 
+			\EndIf 
+		\EndIf 
+		
+		\State \(M \gets\) unresolved non-target components 
+		
+		\If{\(M \neq \emptyset\)} 
+			\State \(J \gets \Call{LlamaJSONExtraction}{q,M}\) 
+			\ForAll{fields \(c \in M\)} 
+				\If{\(J[c]\) contains a valid non-empty value} 
+					\State Assign \(J[c]\) to the corresponding triple component 
+					\State \(S[c] \gets \texttt{llm}\) 
+				\EndIf 
+			\EndFor 
+		\EndIf 
+		
+		\State \Return \((\hat{g},\hat{r},\hat{d}),S\) 
+		
+	\end{algorithmic} 
+	
+\end{algorithm}
+
+This procedure preserves the distinction between the information supplied in the question and the information that the evaluated system must predict. It also makes failures in deterministic entity recognition observable without allowing the fallback extractor to answer the evaluation question directly.
+
+\subsection{Retrieval Query Construction} 
+
+After triple extraction, Sentence-RAG and Factoid-RAG construct a compact textual query from the two non-target components. Both configurations use the same query-construction rule. Therefore, differences between their retrieval results arise from the indexed representations rather than from different query formulations.
+
+The components included in the textual query depend on the prediction task. Their order follows the Gene-Relation-Disease structure whenever applicable:
+
+\[ 
+Q_r = 
+\begin{cases} 
+	\hat{g} \oplus \hat{d}, 
+	& \text{if } t=\texttt{relation\_centric},\\[4pt] 
+	\hat{g} \oplus \hat{r}, 
+	& \text{if } t=\texttt{object\_centric},\\[4pt] 
+	\hat{r} \oplus \hat{d}, 
+	& \text{if } t=\texttt{subject\_centric}, 
+	\end{cases} 
+\]
+
+where \(\oplus\) denotes space-separated textual concatenation.
+
+For example, the Relation-Centric question 
+
+\begin{quote} 
+	\textit{What is the relationship between CEP290 and Amaurosis congenita of Leber, type 1?} 
+\end{quote}
+
+produces the partial triple 
+
+\[ 
+(\texttt{CEP290},\varnothing, \text{Amaurosis congenita of Leber, type 1}) 
+\]
+
+and the following textual retrieval query: 
+
+\begin{center} 
+	\texttt{CEP290 Amaurosis congenita of Leber, type 1} 
+\end{center}
+
+Similarly, an Object-Centric question involving \texttt{CEP290} and \texttt{genomic\_alterations} produces:
+
+\begin{center} 
+	\texttt{CEP290 genomic\_alterations} 
+\end{center}
+
+A Subject-Centric question involving the same relation and \textit{Amaurosis congenita of Leber, type 1} produces:
+
+\begin{center} 
+	\texttt{genomic\_alterations Amaurosis congenita of Leber, type 1} 
+\end{center}
+
+Only non-empty extracted components are included. Duplicate component strings are removed while preserving their task-specific order. If neither of the expected components is available, the query builder returns no textual query.
+
+The complete natural-language question is not embedded for retrieval. Instead, the compact query contains only the biomedical entities and relation available for the current task. This removes template-specific structural language and focuses the dense representation on the components that identify the target association.
+
+The resulting string is encoded using the same Contriever checkpoint employed during corpus construction. The query vector is then submitted to the sentence or factoid FAISS index. The retrieval function requests an oversampled candidate set before deduplication. With the default oversampling factor of four, the requested candidate count is defined as
+
+\[ 
+N_{\mathrm{candidates}} = \max(4k,k+5). 
+\]
+
+Retrieved candidates are inspected in their original similarity-based ranking. Sentence results are deduplicated using their sentence text, whereas factoid results are deduplicated using the textual concatenation of their Gene-Relation-Disease fields. Whitespace is normalized before comparison. The first \(k\) distinct retrieval units are retained and passed to the corresponding generation pipeline.
+
+Algorithm~\ref{alg:retrieval_query_construction} summarizes query construction and retrieval preparation. 
+
+\begin{algorithm}[H] 
+	\caption{Retrieval query construction and candidate deduplication} 
+	\label{alg:retrieval_query_construction} 
+	\begin{algorithmic}[1] 
+		\Require Partial triple \((\hat{g},\hat{r},\hat{d})\) 
+		\Require Prediction task \(t\) 
+		\Require Retrieval depth \(k\) 
+		\Require FAISS index \(I\) 
+		\Require Retrieval metadata \(P\) 
+		
+		\Ensure Textual retrieval query \(Q_r\) 
+		\Ensure Top-\(k\) distinct retrieval units \(C_k\) 
+		
+		\If{\(t=\texttt{relation\_centric}\)} 
+			\State \(L \gets [\hat{g},\hat{d}]\) 
+			
+			\ElsIf{\(t=\texttt{object\_centric}\)} 
+				\State \(L \gets [\hat{g},\hat{r}]\) 
+				
+			\ElsIf{\(t=\texttt{subject\_centric}\)} 
+					\State \(L \gets [\hat{r},\hat{d}]\) 
+			\EndIf 
+			
+			\State Remove empty and duplicate values from \(L\), preserving order 
+			
+			\If{\(L=\emptyset\)} 
+				\State \Return \(\varnothing,\emptyset\) 
+			\EndIf 
+			
+			\State \(Q_r \gets \Call{JoinWithSpaces}{L}\) 
+			\State \(e_q \gets \Call{ContrieverEncode}{Q_r}\) 
+			\State \(n \gets \max(4k,k+5)\) 
+			\State \(C \gets \Call{FAISSSearch}{I,e_q,n}\) 
+			\State \(C_k \gets \emptyset\) 
+			\State \(U \gets \emptyset\) 
+			
+			\ForAll{candidates \(c \in C\), in ranking order} 
+				\State Resolve candidate metadata from \(P\) 
+				\State Construct the textual representation \(u_c\) 
+				\State Normalize whitespace in \(u_c\) 
+				
+				\If{\(u_c \notin U\)} 
+					\State Add \(u_c\) to \(U\) 
+					\State Append \(c\) to \(C_k\) 
+				\EndIf 
+				
+				\If{\(|C_k|=k\)} 
+					\State \textbf{break} 
+				\EndIf 
+			
+			\EndFor 
+			
+			\State \Return \(Q_r,C_k\) 
+		
+	\end{algorithmic} 
+
+\end{algorithm}
+
+The same procedure is applied to Sentence-RAG and Factoid-RAG, with the appropriate FAISS index and metadata collection. Sentence-RAG returns complete biomedical sentences, whereas Factoid-RAG returns compact Gene-Relation-Disease units. The resulting evidence is subsequently incorporated into the prompts described in the following sections.
+
+
+\section{System Configurations} 
+
+The experimental evaluation compares three system configurations: No-Context, Sentence-RAG, and Factoid-RAG. The configurations share the same evaluation instances, generated questions, prediction tasks, language model, task-specific output constraints, and answer-evaluation procedures. They differ in the external evidence supplied to the language model at inference time.
+
+No-Context performs direct generation from the evaluation question. Sentence-RAG augments the question with complete biomedical sentences retrieved from the sentence-level FAISS index. Factoid-RAG instead supplies structured Gene-Relation-Disease units retrieved from the factoid-level index.
+
+For every configuration, the validation or test partition is first filtered to exclude records labeled as \texttt{NA}. The first \(N\) positive instances are then selected in their original dataset order, as described in the preceding sections. Separate executions are performed for the Relation-Centric, Object-Centric, and Subject-Centric tasks.
+
+The three configurations use task-specific prompts that request only the missing component of the Gene-Relation-Disease triple. Relation-Centric prompts request a relation, Object-Centric prompts request a disease, and Subject-Centric prompts request a gene. Explanations, synonyms, and additional text are explicitly discouraged in every configuration.
+
+\subsection{No-Context} 
+
+The No-Context configuration provides the language model with the generated evaluation question and the corresponding task-specific output instructions. It does not construct a retrieval query, access a FAISS index, or include external biomedical evidence in the prompt.
+
+For a generated question \(q\), No-Context directly predicts the missing component according to
+
+\[ 
+\hat{y}_{\mathrm{NC}} = M(P_t(q)), 
+\]
+
+where \(M\) denotes the language model and \(P_t\) denotes the prompt-construction function associated with task \(t\).
+
+The prompt format contains the evaluation question followed by a set of explicit output restrictions. For Relation-Centric evaluation, the model is instructed to return only the relation. For Object-Centric evaluation, it is instructed to return only the disease. For Subject-Centric evaluation, it must return only the gene. The Object-Centric and Subject-Centric prompts additionally instruct the model to preserve the relation label exactly as written in the question.
+
+No retrieval context is added to the prompt. The model must therefore answer using only the information contained in the question and the biomedical knowledge encoded in its parameters. This configuration establishes the retrieval-free baseline against which Sentence-RAG and Factoid-RAG are compared.
+
+Although triple extraction is executed for diagnostic consistency, its result does not affect the No-Context prediction. The extracted partial triple, the origin of its components, and any use of the language-model fallback are stored in the output record for subsequent inspection. All retrieval-related output fields are instead assigned null values.
+
+For each task, the runner stores one JSONL record per evaluated instance. The stored information includes the generated question, the reference answer, the model prediction, the extracted partial triple, the configured Object-Centric threshold, and the matching information produced by the evaluation procedure.
+
+\subsection{Sentence-RAG} 
+
+Sentence-RAG augments each evaluation question with evidence retrieved from the sentence-level collection. The system first extracts the non-target biomedical components from the question and transforms them into the compact retrieval query described in the previous section.
+
+If one of the expected non-target components cannot be recovered through the extraction procedure, the runner substitutes the corresponding structured value from the current TBGA evaluation record. This fallback is applied only to components that are already present in the generated question. The prediction target remains excluded from the retrieval query.
+
+For example, in Relation-Centric evaluation, the retrieval query is expected to contain the gene and disease. If the disease matcher does not recover the disease mention from the question, the disease name stored in the TBGA record is used to complete the query. The relation remains excluded because it constitutes the target answer.
+
+The retrieval query \(Q_r\) is encoded using Contriever and submitted to the sentence-level FAISS index. The retriever returns up to \(k\) distinct sentences:
+
+\[ 
+C_s^{(k)} = \operatorname{RetrieveSentence}(Q_r,I_s,k), 
+\]
+
+where \(I_s\) denotes the sentence-level index. The selected retrieval depth \(k\) is determined using the validation procedure described later in this chapter.
+
+The retrieved sentences are arranged in ranking order and concatenated using newline separators. The resulting context is incorporated into the prompt through a dedicated \texttt{CONTEXT} section. The Sentence-RAG prediction is therefore generated as
+
+\[ 
+\hat{y}_{\mathrm{SR}} = M\left(P_t(q,C_s^{(k)})\right). 
+\]
+
+A Sentence-RAG prompt follows the general structure: 
+
+\begin{verbatim} 
+	<evaluation question> 
+	CONTEXT: 
+	<retrieved sentence 1> 
+	<retrieved sentence 2> 
+	... 
+	<retrieved sentence k> 
+	INSTRUCTIONS: <task-specific output constraints> 
+\end{verbatim}
+
+The retrieved units preserve the complete biomedical text contained in the indexed TBGA training records. As a result, the supplied context may include linguistic evidence surrounding the target association, but it may also contain additional entities and biomedical information not directly required by the question.
+
+For every evaluated instance, the runner stores the compact retrieval query, the retrieved sentences, their ranking positions, and their associated metadata. The metadata include the gene, relation, and disease annotations of the corresponding sentence-level records. The selected retrieval depth is stored together with the generated answer and its evaluation information.
+
+\subsection{Factoid-RAG} 
+
+Factoid-RAG follows the same execution procedure as Sentence-RAG but retrieves structured biomedical factoids rather than complete sentences. The same task-specific extraction and retrieval-query construction procedures are used, ensuring that the two retrieval-augmented configurations are queried using equivalent input information.
+
+As in Sentence-RAG, if the extraction procedure fails to recover one of the non-target components represented in the generated question, the runner uses the corresponding structured field from the current TBGA record. The target component is never included when constructing the retrieval query.
+
+The query is encoded using Contriever and submitted to the factoid-level FAISS index. The retrieval operation returns up to \(k\) distinct factoids:
+
+\[ 
+C_f^{(k)} = \operatorname{RetrieveFactoid}(Q_r,I_f,k), 
+\]
+
+where \(I_f\) denotes the factoid-level index.
+
+Each retrieved record is converted into a textual context unit by concatenating its gene, relation, and disease fields: 
+
+\[ 
+c_i = g_i \oplus r_i \oplus d_i, 
+\]
+
+where \(\oplus\) represents space-separated concatenation. The original source sentence stored as factoid metadata is not included in the generation prompt.
+
+The textual factoids are arranged in retrieval-ranking order and separated by newline characters in the \texttt{CONTEXT} section. The final prediction is generated according to
+
+\[ 
+\hat{y}_{\mathrm{FR}} = M\left(P_t(q,C_f^{(k)})\right). 
+\]
+
+A Factoid-RAG prompt therefore follows the structure: 
+
+\begin{verbatim} 
+	<evaluation question> 
+	CONTEXT: 
+	<gene 1> <relation 1> <disease 1> 
+	<gene 2> <relation 2> <disease 2> 
+	... 
+	<gene k> <relation k> <disease k> 
+	INSTRUCTIONS: <task-specific output constraints> 
+\end{verbatim}
+
+Compared with Sentence-RAG, Factoid-RAG provides the language model with more compact retrieval units that explicitly represent the structured association. It does not provide the surrounding linguistic evidence contained in the original biomedical sentence.
+
+For every evaluated instance, the output record stores the factoid retrieval query, the textual factoids supplied to the language model, their ranks, and their structured gene, relation, and disease fields. The selected value of \(k\), the generated prediction, and the matching information are stored in the same record.
+
+Table~\ref{tab:system_configuration_comparison} summarizes the implementation differences among the three configurations.
+
+\begin{table}[H] 
+	\centering 
+	\caption{Implementation-level comparison of the evaluated system configurations.} 
+	\label{tab:system_configuration_comparison} 
+	
+	\begin{tabular}{|l|l|l|l|} 
+		\hline 
+		Configuration 
+		& Retrieval 
+		& Prompt Context 
+		& Retrieval Parameter \\ 
+		\hline No-Context 
+		& None 
+		& None 
+		& Not applicable \\ 
+		Sentence-RAG 
+		& Sentence FAISS index 
+		& Complete biomedical sentences 
+		& Validation-selected \(k\) \\ 
+		Factoid-RAG 
+		& Factoid FAISS index 
+		& Gene-Relation-Disease factoids 
+		& Validation-selected \(k\) \\ 
+		\hline 
+	\end{tabular} 
+	
+\end{table}
+
+The two retrieval-augmented configurations therefore share the same question, extracted non-target components, retrieval-query structure, embedding model, similarity function, retrieval depth search space, language model, and output constraints. Their principal implementation difference is the indexed retrieval unit and, consequently, the form of the evidence included in the prompt.
+
+The exact deployment of the language model, the execution of the prompts, and the handling of empty or invalid outputs are described in the following section.
+
+
+
+
+\section{Language Model Deployment}
+
+All generative operations across the experimental pipeline rely on a single local deployment of Llama~3~8B \cite{grattafiori2024llama3herdmodels}. Keeping the underlying generator fixed across No-Context, Sentence-RAG, Factoid-RAG, and the fallback triple extractor ensures that observed differences in prediction quality reflect the supplied contextual evidence rather than variations in model architecture or parameter scale.
+
+\subsection{Llama 3 Execution}
+
+The language model is served locally through the Ollama runtime environment and invoked via its command-line interface using the fixed model identifier \texttt{llama3:8b}. No dynamic model routing or alternative model fallback is implemented; every generative call in the system targets this specific checkpoint.
+
+Model inference is executed synchronously by spawning a local \texttt{ollama run llama3:8b} process. The constructed prompt string is passed directly to the process through standard input (\texttt{stdin}) using UTF-8 encoding, while the generated completion is captured from standard output (\texttt{stdout}). Because execution occurs through the standard command-line interface rather than a parameterized REST API, text generation uses Ollama's default runtime decoding settings for \texttt{llama3:8b} without external overrides for temperature, nucleus sampling, or token limits.
+
+Two distinct execution modes are adopted depending on the role of the generative call within the pipeline:
+
+\begin{itemize}
+	\item \textbf{Task Answer Generation}: used by No-Context, Sentence-RAG, and Factoid-RAG to predict the missing component of the Gene--Relation--Disease triple. Each call is bounded by a 25-second execution timeout to prevent stalls on degenerate generations.
+	\item \textbf{Fallback Triple Extraction}: used exclusively when dictionary matching fails to identify one or more non-target entities in the input question. This mode enforces a 30-second timeout and returns the raw model output directly to the JSON parser without applying single-token answer post-processing.
+\end{itemize}
+
+\subsection{Prompt Execution and Output Handling}
+
+To align the autoregressive output of Llama~3~8B with automated canonical and lexical evaluation, every task prediction request undergoes structured prompt framing, deterministic output normalization, and heuristic validity verification.
+
+Before invoking the model, the input prompt is sanitized by removing any residual pseudo-system markers, such as \texttt{<<SYS>>}, and trimming surrounding whitespace. A concise system preamble is then prepended to the task-specific prompt to constrain the response format:
+
+\begin{verbatim}
+	You MUST output only the requested short answer (no extra text).
+	Return a single short token or 'PARSE_ERROR' if you cannot answer.
+\end{verbatim}
+
+This framing reinforces the task-specific instructions appended at the end of each prompt and discourages conversational preambles, explanations, or multi-sentence outputs.
+
+Once generation completes, the captured standard output is cleaned through a deterministic post-processing sequence:
+
+\begin{enumerate}
+	\item Markdown code-block delimiters and leading or trailing whitespace are stripped from the response.
+	\item Common conversational or structural prefixes—specifically \texttt{Gene:}, \texttt{Disease:}, \texttt{Relation:}, \texttt{Answer:}, \texttt{Final:}, \texttt{-}, and \texttt{*}—are matched case-insensitively at the start of the string and removed.
+\end{enumerate}
+
+Following normalization, the output is inspected by a degenerate-output detector designed to identify empty, uninformative, or repetitive token streams while preserving valid short biomedical symbols. A candidate response is classified as invalid if it satisfies any of four criteria:
+
+\begin{itemize}
+	\item the trimmed string is empty;
+	\item a single character accounts for more than 60\% of the characters in the trimmed string;
+	\item alphanumeric characters constitute less than 10\% of the response;
+	\item the output contains seven or more consecutive identical non-alphanumeric characters, such as repeated punctuation marks.
+\end{itemize}
+
+If a call exceeds the 25-second timeout or produces an output flagged as invalid by these checks, the execution wrapper performs up to two retry attempts separated by a 0.5-second pause. On retry attempts, the initial preamble is replaced with an even stricter single-token directive instructing the model to emit \texttt{PARSE\_ERROR} if uncertain. If all attempts fail to yield a valid response, or if an unhandled runtime exception occurs, the runner records \texttt{PARSE\_ERROR} as the predicted answer, which is treated as incorrect across all downstream evaluation metrics.
+
+Algorithm~\ref{alg:prompt_execution_output_handling} summarizes the prompt execution, normalization, and retry procedure.
+
+\begin{algorithm}[H]
+	\caption{Prompt execution and output handling}
+	\label{alg:prompt_execution_output_handling}
+	\begin{algorithmic}[1]
+		
+		\Require Task prompt \(P\)
+		\Require Maximum retry count \(R_{\max} = 2\)
+		\Require Retry delay \(\delta = 0.5\text{ s}\)
+		\Require Execution timeout \(\tau_{\mathrm{exec}} = 25\text{ s}\)
+		
+		\Ensure Validated prediction \(\hat{y}\) or \texttt{PARSE\_ERROR}
+		
+		\State \(P_{\mathrm{clean}} \gets \Call{RemoveSystemTags}{P}\)
+		\State \(P_{\mathrm{full}} \gets \Call{PrependInitialPreamble}{P_{\mathrm{clean}}}\)
+		\State \(\text{attempt} \gets 0\)
+		
+		\While{\(\text{attempt} \leq R_{\max}\)}
+		\State \(\text{attempt} \gets \text{attempt} + 1\)
+		\State Run \texttt{ollama run llama3:8b} with input \(P_{\mathrm{full}}\) and timeout \(\tau_{\mathrm{exec}}\)
+		\If{execution times out}
+		\State \(y_{\mathrm{raw}} \gets \varnothing\)
+		\Else
+		\State \(y_{\mathrm{raw}} \gets \text{captured standard output}\)
+		\EndIf
+		
+		\State \(y \gets \Call{StripFormattingAndPrefixes}{y_{\mathrm{raw}}}\)
+		
+		\If{\(\neg \Call{IsGarbageOutput}{y}\)}
+		\State \Return \(y\)
+		\EndIf
+		
+		\If{\(\text{attempt} > R_{\max}\)}
+		\State \Return \texttt{PARSE\_ERROR}
+		\EndIf
+		
+		\State \(P_{\mathrm{full}} \gets \Call{PrependStrictRetryPreamble}{P_{\mathrm{clean}}}\)
+		\State Sleep for \(\delta\) seconds
+		\EndWhile
+		
+		\State \Return \texttt{PARSE\_ERROR}
+		
+	\end{algorithmic}
+\end{algorithm}
+
+
+
+
+
+\section{Validation and Configuration Selection}
+
+Configuration selection is performed exclusively on the first 1,000 positive instances of the TBGA validation partition after removing records labeled as \texttt{NA}. Separating hyperparameter selection from test evaluation ensures that retrieval depths and acceptance thresholds are calibrated without leaking information from the held-out test set.
+
+To avoid redundant language model invocations during validation, each configuration is executed once per candidate retrieval depth using a provisional acceptance threshold of \(\tau = 0.80\). All candidate thresholds are subsequently evaluated offline against the stored validation predictions and their computed similarity scores.
+
+\subsection{Retrieval-Depth Search}
+
+For Sentence-RAG and Factoid-RAG, the validation search explores five candidate retrieval depths:
+
+\[
+K = \{1, 2, 3, 4, 5\}.
+\]
+
+For each value of \(k \in K\), the retrieval-augmented pipeline is executed across all three prediction tasks—Relation-Centric, Object-Centric, and Subject-Centric—and the resulting per-instance predictions are stored together with their task-level validation metrics.
+
+Alongside downstream answer evaluation, each validation run undergoes retrieval-evidence analysis. Every retrieved unit is compared against the gold Gene--Relation--Disease triple using canonical HGNC, relation-synonym, and MeSH matching rules—falling back to token-level text matching when structured entity fields are absent—and assigned to one of the eight matching patterns in
+
+\[
+\{ \mathrm{SRO}, \mathrm{SR\_}, \mathrm{S\_O}, \mathrm{\_RO}, \mathrm{S\_\_}, \mathrm{\_R\_}, \mathrm{\_\_O}, \mathrm{\_\_\_} \}.
+\]
+
+Aggregated pattern frequencies, rank-by-rank distributions, wrong-target exposure rates, and query-level diagnostics are recorded for every combination of retrieval system and depth \(k\). Because No-Context does not perform retrieval, it is executed once on the validation subset without a retrieval-depth search.
+
+\subsection{Object-Centric Threshold Calibration}
+
+While Relation-Centric and Subject-Centric predictions are evaluated strictly through canonical dictionary matching, Object-Centric predictions employ a canonical-first fuzzy acceptance rule. A predicted disease is accepted if it matches the gold disease or any associated MeSH synonym canonically, or if its maximum Jaro--Winkler similarity \cite{winkler1990stringcomparatormetrics} reaches a threshold \(\tau\).
+
+To calibrate \(\tau\) for Object-Centric predictions, the validation procedure evaluates a 25-point grid combining a coarse step of \(0.01\) over \([0.80, 0.95]\) with a finer step of \(0.005\) over \([0.960, 1.000]\):
+
+\[
+\begin{aligned}
+	\mathcal{T} ={} & \{0.80, 0.81, \ldots, 0.95\} \\
+	& \cup \{0.960, 0.965, 0.970, 0.975, 0.980, 0.985, 0.990, 0.995, 1.000\}.
+\end{aligned}
+\]
+
+For each system—and for each candidate depth \(k \in K\) in the retrieval-augmented configurations—every threshold \(\tau \in \mathcal{T}\) is evaluated against threshold-independent canonical Object-Centric correctness, yielding true positives (\(TP\)), false positives (\(FP\)), false negatives (\(FN\)), and true negatives (\(TN\)). The optimal threshold \(\tau^*\) is selected by maximizing the calibration F1-score:
+
+\[
+\tau^* = \arg\max_{\tau \in \mathcal{T}} F_1(\tau).
+\]
+
+Any ties in calibration F1-score are resolved deterministically by preferring, in order, higher calibration precision \(\mathrm{Precision}(\tau)\), higher calibration accuracy \(\mathrm{Accuracy}_{\mathrm{cal}}(\tau)\), and finally the lowest threshold value \(\tau\).
+
+\subsection{Final Configuration Selection}
+
+Once the optimal Object-Centric threshold \(\tau^*_k\) has been calibrated for every candidate retrieval depth \(k \in K\), Sentence-RAG and Factoid-RAG select their final retrieval depth \(k^*\) by maximizing the threshold-independent task-aware validation score:
+
+\[
+k^* = \arg\max_{k \in K} \mathrm{TaskAwareScore}(k),
+\]
+
+where
+
+\[
+\mathrm{TaskAwareScore}(k) = \frac{ A_{\mathrm{relation}}(k) + A_{\mathrm{object}}(k) + A_{\mathrm{subject}}(k) }{3}
+\]
+
+denotes the unweighted mean of the canonical validation accuracies achieved at depth \(k\) across Relation-Centric, Object-Centric, and Subject-Centric tasks. Remaining ties in the task-aware score are resolved sequentially by preferring higher Object-Centric calibration F1-score \(F_1(\tau^*_k)\), higher Object-Centric calibration precision \(\mathrm{Precision}(\tau^*_k)\), and finally the smallest retrieval depth \(k\).
+
+For No-Context, the validation-selected configuration consists directly of its calibrated Object-Centric acceptance threshold \(\tau^*_{\mathrm{NC}}\). All selected hyperparameters and validation summary metrics are persisted and locked before any test execution begins.
+
+Algorithm~\ref{alg:validation_configuration_selection} summarizes the complete validation and configuration-selection procedure.
+
+\begin{algorithm}[H]
+	\caption{Validation-based threshold calibration and retrieval-depth selection}
+	\label{alg:validation_configuration_selection}
+	\begin{algorithmic}[1]
+		
+		\Require Positive validation subset \(V\) of size \(1{,}000\)
+		\Require Retrieval-depth candidates \(K = \{1, 2, 3, 4, 5\}\)
+		\Require Candidate threshold grid \(\mathcal{T}\)
+		
+		\Ensure Selected configurations for No-Context, Sentence-RAG, and Factoid-RAG
+		
+		\State Evaluate No-Context on \(V\) across all three tasks
+		\State Compute canonical reference labels and Object-Centric similarity scores
+		\State Select \(\tau^*_{\mathrm{NC}} \in \mathcal{T}\) maximizing \(F_1(\tau)\) (tie-break: higher \(\mathrm{Precision}\), higher \(\mathrm{Accuracy}_{\mathrm{cal}}\), lowest \(\tau\))
+		
+		\ForAll{retrieval systems \(S \in \{\text{Sentence-RAG}, \text{Factoid-RAG}\}\)}
+		\ForAll{\(k \in K\)}
+		\State Evaluate system \(S\) on \(V\) with retrieval depth \(k\) across all tasks
+		\State Classify retrieved evidence into matching patterns and record diagnostics
+		\State Compute canonical accuracies \(A_{\mathrm{relation}}(k), A_{\mathrm{object}}(k), A_{\mathrm{subject}}(k)\)
+		\State \(\mathrm{TaskAwareScore}(k) \gets \frac{1}{3}\big(A_{\mathrm{relation}}(k) + A_{\mathrm{object}}(k) + A_{\mathrm{subject}}(k)\big)\)
+		\State Select \(\tau^*_k \in \mathcal{T}\) maximizing \(F_1(\tau)\) (tie-break: higher \(\mathrm{Precision}\), higher \(\mathrm{Accuracy}_{\mathrm{cal}}\), lowest \(\tau\))
+		\EndFor
+		\State Select \(k^*_S \in K\) maximizing \(\mathrm{TaskAwareScore}(k)\) (tie-break: higher \(F_1\), higher \(\mathrm{Precision}\), smallest \(k\))
+		\State Lock configuration \(\big(k^*_S, \tau^*_{k^*_S}\big)\) for system \(S\)
+		\EndFor
+		
+		\State \Return Locked validation configurations
+		
+	\end{algorithmic}
+\end{algorithm}
+
+
+
+\section{Final Test Protocol}
+
+Once configuration selection is completed on the validation partition, the selected retrieval depths and Object-Centric acceptance thresholds are locked and applied without modification to the held-out TBGA test partition. Before launching test inference, the end-to-end orchestration pipeline verifies that both retrieval corpora, their corresponding FAISS vector indexes, and the validation-selected configuration parameters are present and complete.
+
+\subsection{Progressive Evaluation Samples}
+
+To assess whether system performance and relative rankings remain stable as evaluation coverage grows, test inference is executed across the three nested positive test subsets defined in Section~2:
+
+\[
+D^{+}_{1000} \subset D^{+}_{3000} \subset D^{+}_{4908},
+\]
+
+where the largest subset evaluates the entire filtered positive test partition (4,908 instances out of the nominal 5,000 upper request).
+
+For each sample size \(N \in \{1{,}000,\; 3{,}000,\; 4{,}908\}\), No-Context, Sentence-RAG, and Factoid-RAG are executed sequentially across all three prediction tasks using their locked validation hyperparameters \(\big(k^*, \tau^*\big)\). Each run is isolated within a dedicated output directory and marked with a completion sentinel upon finishing, enabling idempotent execution and safe resumption if interrupted.
+
+Algorithm~\ref{alg:progressive_test_protocol} summarizes the progressive test execution and artifact-generation workflow.
+
+
+\begin{algorithm}[H]
+	\caption{Progressive test evaluation and artifact archival}
+	\label{alg:progressive_test_protocol}
+	\begin{algorithmic}[1]
+		
+		\Require Filtered positive test partition \(D^{+}_{\mathrm{test}}\) of size \(4{,}908\)
+		\Require Requested sample sizes \(S_{\mathrm{test}} = \{1{,}000,\; 3{,}000,\; 5{,}000\}\)
+		\Require Locked validation configurations \(\big\{\big(k^*_S, \tau^*_S\big)\big\}\) for each system \(S\)
+		
+		\Ensure Archived predictions, quantitative reports, qualitative dumps, and summary figures
+		
+		\ForAll{\(N_{\mathrm{req}} \in S_{\mathrm{test}}\)}
+		\State \(N \gets \min\big(N_{\mathrm{req}}, |D^{+}_{\mathrm{test}}|\big)\)
+		\If{run directory for \(N_{\mathrm{req}}\) is already marked complete}
+		\State \textbf{continue}
+		\EndIf
+		
+		\State Select prefix subset \(D^{+}_N \gets D^{+}_{\mathrm{test}}[1:N]\)
+		
+		\ForAll{systems \(S \in \{\text{No-Context}, \text{Sentence-RAG}, \text{Factoid-RAG}\}\)}
+		\ForAll{tasks \(t \in \{\text{Relation-Centric}, \text{Object-Centric}, \text{Subject-Centric}\}\)}
+		\State Evaluate system \(S\) on \(D^{+}_N\) for task \(t\) using \(\big(k^*_S, \tau^*_S\big)\)
+		\State Store per-instance predictions, extracted triples, and retrieved context
+		\EndFor
+		\State Compute task-level metrics and overall task-aware score for system \(S\)
+		\EndFor
+		
+		\State Export aggregated JSON report, summary tables, and CSV metrics
+		\State Partition predictions into full, positive, and negative qualitative dumps
+		\State Generate task-level and validation-versus-test comparison plots
+		\State Archive raw per-instance records, run metadata, and completion marker
+		\EndFor
+		
+		\State \Return All progressive test artifacts
+		
+	\end{algorithmic}
+\end{algorithm}
+
+\subsection{Generated Outputs and Stored Artifacts}
+
+At the end of each progressive test run, the evaluation pipeline produces a standardized collection of structured outputs and visual summaries to support both quantitative benchmarking and qualitative error analysis:
+
+\begin{itemize}
+	\item \textbf{Per-Instance Prediction Logs}: archived JSONL records for every combination of system and task, storing the generated evaluation question, reference target and gold triple, raw model prediction, extracted partial triple with component provenance (\texttt{dictionary}, \texttt{llm}, or \texttt{none}), compact retrieval queries, retrieved sentences or factoids with ranking positions, canonical match indicators, matched synonyms, and Jaro--Winkler similarity scores.
+	\item \textbf{Aggregated Quantitative Reports}: structured JSON and CSV summaries reporting task-specific Exact Match, canonical reference accuracy, canonical match rate, and mean Jaro--Winkler similarity, together with Object-Centric calibration precision, recall, F1-score, confusion-matrix counts, and the overall task-aware score for each system.
+	\item \textbf{Qualitative Inspection Dumps}: consolidated JSON collections partitioning all evaluated predictions into complete, correct, and erroneous subsets with deduplicated retrieval contexts to facilitate manual inspection of failure modes.
+	\item \textbf{Run Metadata and Summary Visuals}: configuration manifests recording the locked hyperparameters used during inference, alongside rendered summary tables and publication-ready bar charts comparing task accuracies across systems and contrasting validation scores against held-out test performance.
+\end{itemize}
+
+
+\section{Implementation Environment}
+
+All data preprocessing, dense indexing, retrieval, evaluation, and visualization workflows are implemented in Python~3 and organized into modular components separating sentence-level processing, factoid-level processing, query generation and evaluation, and external biomedical knowledge resources.
+
+The software stack integrates the following core libraries and domain resources:
+
+\begin{itemize}
+	\item \textbf{Dense Representation and Vector Search}: PyTorch and Hugging Face Transformers for loading and executing the pretrained \texttt{facebook/contriever} encoder \cite{izacard2022unsuperviseddenseinformationretrieval} in evaluation mode (on CUDA-enabled GPU hardware when available, or CPU otherwise), paired with FAISS \cite{johnson2017billionscalesimilaritysearchgpus} (\texttt{IndexFlatIP}) for exact inner-product similarity search over 32-bit floating-point embeddings.
+	\item \textbf{Language Model Runtime}: a local Ollama deployment serving \texttt{llama3:8b} \cite{grattafiori2024llama3herdmodels} for autoregressive answer generation and fallback JSON entity extraction.
+	\item \textbf{Biomedical Terminology Resources}: the HUGO Gene Nomenclature Committee complete dataset \cite{hgnc} for official gene symbol, alias, and previous-symbol canonicalization, and the 2026 Medical Subject Headings descriptor and supplementary-concept XML releases \cite{mesh} cached into serialized lookup indexes for disease normalization and synonym expansion.
+	\item \textbf{Lexical Matching, Numerical Processing, and Visualization}: RapidFuzz for normalized Jaro--Winkler string similarity computation \cite{winkler1990stringcomparatormetrics}, NumPy for dense vector storage and manipulation, and Matplotlib for generating summary tables and evaluation figures.
+\end{itemize}
+
+To ensure deterministic reproducibility across repeated executions, fixed random seeds (seed value \(42\)) are initialized for both the Python standard random generator and NumPy prior to question template selection and evaluation. All intermediate indexes, validation search grids, and test artifacts are serialized in standard UTF-8 JSON, JSONL, CSV, and NumPy binary formats.
+
+
+
+
+
+
+
+
+
+
+
+
+
+

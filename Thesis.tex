@@ -8,6 +8,17 @@
 \usepackage{graphicx}
 \usepackage{setspace}
 \usepackage{geometry}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{amsmath} 
+\usepackage{amssymb}
+\usepackage[hidelinks]{hyperref}
+\usepackage{listings}
+
+\usepackage{algorithm} 
+\usepackage{algpseudocode}
+
+
 
 \begin{document}
 	
@@ -68,7 +79,18 @@
 	\restoregeometry
 	
 	%========== TESI ========== 
-	\tableofcontents \clearpage \input{chapters/01_introduction} \input{chapters/02_background} \input{chapters/03_dataset} \input{chapters/04_methodology} \input{chapters/05_experimental_setup} \input{chapters/06_results} \input{chapters/07_discussion} \input{chapters/08_conclusions}
+	
+	\pagenumbering{gobble}
+	
+	\tableofcontents \clearpage
+	
+	\pagenumbering{arabic} \setcounter{page}{1}
+	
+	\input{chapters/01_introduction} \input{chapters/02_background} \input{chapters/03_dataset} \input{chapters/04_methodology} \input{chapters/05_experimental_setup} \input{chapters/06_results} \input{chapters/07_discussion} \input{chapters/08_conclusions}
+
+	\clearpage
+
+	\pagenumbering{gobble}
 	
 	\bibliographystyle{plain} \bibliography{bibliography/references}
 	
