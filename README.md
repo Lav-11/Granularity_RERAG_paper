@@ -8,4 +8,4 @@ The study investigates how the structural granularity of retrieved context influ
 * **Semantic Evaluation:** Analyzes model outputs beyond exact string matching by introducing synonym-expanded semantic similarity metrics (HGNC/MeSH).
 * **Error & Qualitative Analysis:** Examines failure modes, hallucination patterns, and context sensitivity in local open-weight LLMs.
 
-*(The experimental framework and evaluation pipeline are hosted separately at [Lav-11/Granularity_RERAG](https://github.com)).*
+*(The experimental framework and evaluation pipeline are hosted separately at [Lav-11/Granularity_RERAG]([https://github.com](https://github.com/Lav-11/Granularity_RERAG))).*
